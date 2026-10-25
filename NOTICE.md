@@ -1,3 +1,11 @@
+# NOTICE - PRIMECODE fork
+
+This repository is a rebranded fork of ZCode (c) Z.AI, licensed under Apache-2.0,
+available at https://github.com/zai-org/ZCode. Modifications in this fork are
+limited to product-name branding of user-visible strings, documentation, and an
+added provider configuration guide. The original license text is unchanged in LICENSE.
+
+---
 # ZCode 相关功能说明与第三方组件声明
 
 本声明适用于本仓库公开的源码及其构建产物。各运行形态的功能、权限、存储位置和网络行为不同，不能将其中一种形态的默认设置理解为整个项目的统一设置。
