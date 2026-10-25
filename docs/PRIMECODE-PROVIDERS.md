@@ -63,8 +63,19 @@ many setups, supply a placeholder if the schema requires it):
 
 ## Where configuration lives
 
-- **In the app**: Settings > Providers — the UI writes personal provider
-  entries for you (see `packages/ui/src/settings/`, backed by
+- **In the app (recommended)**: Settings > Providers > Add provider — the
+  fork ships an OpenCode-style preset group, "Quick setup (token only)":
+  OpenAI, Anthropic, Google AI, DeepSeek, Groq, Mistral AI, OpenRouter,
+  Together AI, xAI, Ollama (local) and LM Studio (local). Pick a card, paste
+  your API token, done — wire format (`anthropic-messages` /
+  `openai-chat-completions`), base URL, model list, context windows and
+  reasoning maps are all pre-configured by the fork's static preset layer in
+  `packages/provider/src/config/primecode-preset-templates.ts` (wired into
+  `ProviderConfigService`, so both the picker and template creation see it).
+  Presets never touch cloud or Zhipu providers: template ids use the
+  `prime-` prefix and model rules are `template-model` rules scoped to those
+  ids only. The UI writes personal provider entries for you (see
+  `packages/ui/src/settings/`, backed by
   `packages/provider-node/src/personal-provider-config-repository.ts`).
 - **On disk**: provider definitions are file-based, decoded by
   `packages/provider-node/src/zcode-file-codec.ts`. The built-in provider

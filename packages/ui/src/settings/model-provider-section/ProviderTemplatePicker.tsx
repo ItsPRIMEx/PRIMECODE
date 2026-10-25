@@ -37,6 +37,10 @@ export function ProviderTemplatePicker({
   const zhipuIds = ["bigmodel-api", "zai-api", "bigmodel-standard-api", "zai-standard-api"];
   const groups = [
     {
+      id: "prime",
+      templates: templates.filter((template) => template.templateId.startsWith("prime-")),
+    },
+    {
       id: "zhipu",
       templates: zhipuIds.flatMap((id) =>
         templates.filter((template) => template.templateId === id),
@@ -44,9 +48,12 @@ export function ProviderTemplatePicker({
     },
     {
       id: "other",
-      templates: templates.filter((template) => !zhipuIds.includes(template.templateId)),
+      templates: templates.filter(
+        (template) =>
+          !zhipuIds.includes(template.templateId) && !template.templateId.startsWith("prime-"),
+      ),
     },
-  ] as const;
+  ];
   const createWithFeedback = async (create: () => Promise<void>) => {
     const feedbackKey = "provider-template-create";
     dismissFeedback(feedbackKey);

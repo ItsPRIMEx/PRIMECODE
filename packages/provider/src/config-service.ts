@@ -16,6 +16,7 @@ import {
   ProviderTemplateMap,
   resolveProviderTemplateName,
 } from "./config/index.js";
+import { augmentSourceWithPrimecodePresets } from "./config/primecode-preset-templates.js";
 import { resolveOwnedOrder } from "./owned-order.js";
 import type { ModelSelection } from "@zcode/shared/model-selection";
 import type { ProviderConfigSnapshot, ProviderSource } from "./sources.js";
@@ -101,7 +102,13 @@ export class ProviderConfigService implements ProviderSource<ProviderConfigSnaps
   #disposed = false;
 
   constructor(dependencies: ProviderConfigServiceDependencies) {
-    this.#zcodeBuiltinSource = dependencies.zcodeBuiltinSource;
+    // PRIMECODE fork: merge the OpenCode-style preset layer (static provider
+    // templates + template-model rules) into the ZCode Built-in source so
+    // every reader — settings view, template creation, baselines — sees the
+    // presets without touching the personal layer or cloud content.
+    this.#zcodeBuiltinSource = augmentSourceWithPrimecodePresets(
+      dependencies.zcodeBuiltinSource,
+    );
     this.#personalRepository = dependencies.personalRepository;
     this.#sourceDisposers = [
       this.#zcodeBuiltinSource.onDidChange((reason) => this.#emit(`zcodeBuiltin:${reason}`)),
