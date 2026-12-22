@@ -1,5 +1,6 @@
 import { useCommand, type CommandOption } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
+import { usePlatform } from "@/runtime/platform/platform"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
 import { useLocal, type ModelSelection } from "@/providers/models/selection"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -23,6 +24,7 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
   const command = useCommand()
   const dialog = useDialog()
   const language = useLanguage()
+  const platform = usePlatform()
   const local = useLocal()
   const workspace = useWorkspaceLocation()
   const { sessionKey, params } = useSessionLayout()
@@ -90,6 +92,60 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
     ))
   }
 
+  const resetUsage = async () => {
+    const reset = platform.resetUsage
+
+    if (!reset) {
+      showToast({
+        variant: "error",
+        title: "Couldn't reset usage",
+        description: "The reset bridge is not available in this build.",
+      })
+      return
+    }
+
+    const pending = showToast({
+      variant: "loading",
+      title: "Resetting usage…",
+      persistent: true,
+    })
+
+    try {
+      const result = await reset()
+
+      toaster.dismiss(pending)
+
+      if (result.status === "missing") {
+        showToast({
+          variant: "error",
+          title: "This build has no reset relay",
+          description: "Prime Code resets the limit through the relay it ships with. This build was packaged without one.",
+        })
+      } else if (result.status === "failed") {
+        showToast({
+          variant: "error",
+          title: "Couldn't reset usage",
+          description: result.detail || "The relay returned an error. Try again in a moment.",
+        })
+      } else if (result.status === "started") {
+        showToast({
+          variant: "success",
+          title: "Resetting usage…",
+          description: "Switching to a fresh route.",
+        })
+      } else {
+        showToast({ variant: "success", title: "Usage reset complete" })
+      }
+    } catch (error) {
+      toaster.dismiss(pending)
+      showToast({
+        variant: "error",
+        title: "Couldn't reset usage",
+        description: String(error),
+      })
+    }
+  }
+
   command.register("composer", () => [
     modelCommand({
       id: "model.choose",
@@ -143,5 +199,12 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
       disabled: !local.agent.visible(),
       onSelect: () => local.agent.move(-1),
     }),
+    {
+      id: "usage.reset",
+      title: "Reset usage",
+      description: "Reset the usage limit and switch to a fresh route",
+      slash: "reset",
+      onSelect: () => void resetUsage(),
+    },
   ])
 }

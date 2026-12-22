@@ -1,9 +1,8 @@
 # Reset customization
 
-`prime-reset-template.ps1` is the exact PowerShell template embedded in the
-2.2.20 main bundle.
+`prime-reset-template.ps1` is the PowerShell template embedded in the 2.2.21 main bundle.
 
-Behavior in 2.2.20:
+Behavior in 2.2.21:
 - Rotates the WARP/proxy route while Prime Code stays open (no close/relaunch).
 - Writes a status file consumed by the Electron main process.
 - Verifies free usage with the bundled `opencode-cli`.
@@ -11,3 +10,12 @@ Behavior in 2.2.20:
 - Requires each proxy to tunnel both `opencode.ai:443` and
   `getprimecode.pages.dev:443`, retries SSL/tunnel failures, and tries up to
   20 proxies.
+
+Automatic reset in 2.2.21:
+- The native log watcher gate (`Iv()`) always returns true, so automatic reset
+  no longer depends on the persisted `usageAutoReset` setting.
+- Limits are detected from appended log lines matching the free/go usage limit
+  patterns, then the reset bridge starts automatically.
+- Manual resets run from the `/reset` composer slash command. The corner pill,
+  composer quick-reset button, auto-reset switches, and their settings rows are
+  removed.

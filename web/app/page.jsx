@@ -10,17 +10,27 @@ const RELEASES_URL = 'https://github.com/ItsPRIMEx/PRIMECODE/releases';
 const VIRUSTOTAL_URL =
   'https://www.virustotal.com/gui/file/274e3f659e8237bfa1f7f2455d2e8dc67384b69446f9cd21cea6f7c8e57e6fc7';
 const RELEASE = {
-  version: '2.2.20',
-  size: '313.1 MB',
-  fileName: 'Prime-Code-Setup-2.2.20.exe',
-  bytes: 328347157,
-  sha256: 'C3C8D187EE4173FA4F1F81BFE9CB9C6F59FC344033FE0E01ACCD2286FE02C3AD',
+  version: '2.2.21',
+  size: '248.2 MB',
+  fileName: 'Prime-Code-Setup-2.2.21.exe',
+  bytes: 260288500,
+  sha256: 'B79CFAC139F397B86608E91A85DB2716193E47153AE259336234038CE1264D65',
   published: 'December 22, 2026',
 };
 const SHA256 = RELEASE.sha256;
 const PUBLISHED = RELEASE.published;
 
 const CHANGELOG = [
+  {
+    version: '2.2.21',
+    date: 'December 22, 2026',
+    notes: [
+      'Automatic usage reset now works natively and stays on without a visible switch.',
+      'Added a /reset slash command to reset usage directly from the composer.',
+      'Removed the manual reset buttons and auto-reset controls from the composer and settings.',
+      'About tab reports the installed app version (2.2.21).',
+    ],
+  },
   {
     version: '2.2.20',
     date: 'December 22, 2026',

@@ -252,14 +252,6 @@ export const SettingsGeneral: Component = () => {
     write: (checked) => platform.setSpellcheckEnabled?.(checked),
   })
 
-  const autoUsageReset = createOptimisticSetting({
-    source: () => (desktop() && "getUsageAutoReset" in platform) || undefined,
-    initial: false,
-    initialMeta: undefined,
-    load: async () => ({ value: (await platform.getUsageAutoReset?.()) ?? false, meta: undefined }),
-    write: (checked) => platform.setUsageAutoReset?.(checked),
-  })
-
   const GeneralSection = () => (
     <div class="settings-section">
       <h3 class="settings-section-title">{language.t("settings.general.section.general")}</h3>
@@ -300,14 +292,6 @@ export const SettingsGeneral: Component = () => {
           >
             <div data-action="settings-spellcheck">
               <Switch checked={spellcheck.value()} onChange={spellcheck.select} />
-            </div>
-          </SettingsRow>
-          <SettingsRow
-            title={language.t("settings.general.row.autoUsageReset.title")}
-            description={language.t("settings.general.row.autoUsageReset.description")}
-          >
-            <div data-action="settings-auto-usage-reset">
-              <Switch checked={autoUsageReset.value()} onChange={autoUsageReset.select} />
             </div>
           </SettingsRow>
         </Show>
@@ -360,25 +344,6 @@ export const SettingsGeneral: Component = () => {
             />
           </SettingsRow>
           <SettingsRow
-            title={language.t("settings.home.row.reset.title")}
-            description={language.t("settings.home.row.reset.description")}
-          >
-            <div data-action="settings-home-reset">
-              <Switch checked={home().reset} onChange={(checked) => settings.general.setHome({ reset: checked })} />
-            </div>
-          </SettingsRow>
-          <SettingsRow
-            title={language.t("settings.home.row.autoReset.title")}
-            description={language.t("settings.home.row.autoReset.description")}
-          >
-            <div data-action="settings-home-auto-reset">
-              <Switch
-                checked={home().autoReset}
-                onChange={(checked) => settings.general.setHome({ autoReset: checked })}
-              />
-            </div>
-          </SettingsRow>
-          <SettingsRow
             title={language.t("settings.home.row.autoProcessName.title")}
             description={language.t("settings.home.row.autoProcessName.description")}
           >
@@ -387,14 +352,6 @@ export const SettingsGeneral: Component = () => {
                 checked={home().autoProcessName}
                 onChange={(checked) => settings.general.setHome({ autoProcessName: checked })}
               />
-            </div>
-          </SettingsRow>
-          <SettingsRow
-            title={language.t("settings.home.row.corner.title")}
-            description={language.t("settings.home.row.corner.description")}
-          >
-            <div data-action="settings-home-corner">
-              <Switch checked={home().corner} onChange={(checked) => settings.general.setHome({ corner: checked })} />
             </div>
           </SettingsRow>
         </SettingsList>
