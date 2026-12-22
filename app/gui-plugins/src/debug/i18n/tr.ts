@@ -1,0 +1,17 @@
+export default {
+  "command.toggle": "Hata ayıklama çubuğunu aç/kapat",
+  providerAriaLabel: "Sağlayıcı performansı tanılaması",
+  na: "yok",
+  "duration.label": "TIME",
+  "duration.tip": "Son turu başlatan istemden yanıtın tamamlanmasına kadar geçen süre.",
+  "tps.label": "TPS",
+  "tps.tip": "Son turun model isteklerinde saniye başına çıktı ve akıl yürütme tokeni, araç süresi hariç.",
+  "prime.label": "PRIME",
+  "prime.tip": "Tüm etkileşimli öğelere odak stillerini zorla uygula",
+  "prime.on": "AÇIK",
+  "prime.off": "KAPALI",
+  "direction.label": "DIR",
+  "direction.tip": "Seçili dili değiştirmeden tüm uygulamanın düzen yönünü zorla ayarla",
+  "direction.ltr": "LTR",
+  "direction.rtl": "RTL",
+}

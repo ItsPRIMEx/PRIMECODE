@@ -1,31 +1,45 @@
-# PRIMECODE
+# Prime Code
 
-PRIMECODE is a rebranded fork of [ZCode](https://github.com/zai-org/ZCode) v3.16.2,
-Z.AI's open source AI coding workbench (desktop, web and terminal agent).
+Source folders for the Prime Code desktop app, website, and Discord bot.
 
-## What this fork changes
+## Folders
 
-- Product name rebranded ZCode -> PRIMECODE across user-visible strings
-  (i18n en-US/zh-CN locales, web index.html title, share landing page)
-- Root package renamed to primecode; version kept at 3.16.2
-- docs/PRIMECODE-PROVIDERS.md added: OpenCode-style provider quick start
-  (token + base URL only, everything else pre-configured)
-- No functional changes. All core agent, server, desktop, CLI and RPC code is unmodified upstream source.
+| Folder | Contents |
+| --- | --- |
+| `app/` | Prime Code desktop client source: recovered TypeScript/TSX sources, Electron main/preload files, reset customization, reconstructed electron-builder config, and packaging notes. |
+| `web/` | Prime Code website source (`getprimecode.pages.dev`): Next.js frontend and Cloudflare Worker API. |
+| `bot/` | `primecode-bot` Discord bot source: slash commands, live stats presence loop, and verification link. |
 
-## Provenance and license
+## Quick start
 
-- Upstream: https://github.com/zai-org/ZCode (Apache-2.0)
-- Upstream copyright and the original LICENSE are preserved unchanged.
-- This fork adds no additional restrictions. See LICENSE and NOTICE.md.
+### App
 
-## Build (web client)
+See [`app/README.md`](app/README.md) and [`app/customizations/README.md`](app/customizations/README.md).
+
+- `app/package.json` is the runtime package metadata.
+- `app/packaging/package.json` is the reconstructed electron-builder configuration.
+- The original custom NSIS include (`build/installer.nsh`) was not present in the installed package and is not included.
+
+### Website
 
 ```bash
-corepack enable
-pnpm install
-pnpm dev:web
-# production web build:
-pnpm --filter @zcode/web build
+cd web
+npm install
+npm run dev
 ```
 
-Requires 8 GB+ RAM for the production build. Desktop (Electron) packaging: see docs/.
+Deploy with Wrangler (see `web/wrangler.jsonc` and `web/README.md`). Copy `web/.env.example` to `.env.local` and fill in your own values.
+
+### Bot
+
+```bash
+cd bot
+npm install
+npm start
+```
+
+Copy `bot/.env.example` to `.env` and fill in your own Discord credentials.
+
+## Credentials
+
+This repository does not contain live `.env` files, tokens, or other credentials. Only `.env.example` templates are included.

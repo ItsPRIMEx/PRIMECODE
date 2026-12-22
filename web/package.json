@@ -1,0 +1,20 @@
+{
+  "name": "prime-code",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build && node scripts/copy-worker.mjs",
+    "start": "next start -p 3000"
+  },
+  "dependencies": {
+    "next": "^15.5.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "description": "Prime Code — timed-license terminal coding agent",
+  "devDependencies": {
+    "@opennextjs/cloudflare": "^1.21.1",
+    "wrangler": "^4.175.0"
+  }
+}

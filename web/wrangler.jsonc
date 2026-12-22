@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "getprimecode",
+  "pages_build_output_dir": "site-build",
+  "compatibility_date": "2025-05-05",
+  "compatibility_flags": ["nodejs_compat"],
+  "kv_namespaces": [
+    {
+      "binding": "PRIME_CODE_KV",
+      "id": "b02ec108704f46c6a96b2d24f5775392"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "PRIME_CODE_DB",
+      "database_name": "primecode-db",
+      "database_id": "7452bd84-5cc7-41d1-8d35-3854f86568a8"
+    }
+  ],
+  "vars": {
+    "DISCORD_GUILD_ID": "1581554869016207542"
+  }
+}
