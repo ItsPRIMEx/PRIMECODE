@@ -217,20 +217,7 @@ const processNameSchema = Persistence.struct({
   content: Schema.String,
 })
 
-const ProcessNameSeed = 5
-
-// FNV-1a of the Prime sheet bundled before the PRIME CODE rewrite. Migration refreshes an
-// untouched copy and keeps packs the person edited.
-const LegacyPrimePromptChecksum = 2087647967
-
-function promptChecksum(text: string) {
-  let hash = 0x811c9dc5
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return hash >>> 0
-}
+const ProcessNameSeed = 6
 
 const processNamesSchema = Persistence.struct({
   // On by default: the bundled pack applies to every session until the user opts out.
@@ -256,14 +243,15 @@ const processNamesSchema = Persistence.struct({
           : value.packs
 
       // Bundled packs are added once each and never again, so an upgrade after a deletion keeps it gone.
+      // A seed bump means the bundled sheets changed: refresh their text, keep custom packs as-is.
+      const bundled = new Map(BundledProcessNames.map((pack) => [pack.id, pack]))
       const packs = BundledProcessNames.reduce(
         (list, pack) => (list.some((item) => item.id === pack.id) ? list : [...list, pack]),
         existing,
       ).map((pack) => {
-        if (pack.id !== DefaultProcessName.id || typeof pack.content !== "string") return pack
-        if (pack.content === DefaultProcessName.content) return pack
-        if (promptChecksum(pack.content) !== LegacyPrimePromptChecksum) return pack
-        return { ...pack, content: DefaultProcessName.content }
+        const fresh = bundled.get(pack.id)
+        if (!fresh || typeof pack.content !== "string" || pack.content === fresh.content) return pack
+        return { ...pack, content: fresh.content }
       })
 
       const active = packs.some((pack) => pack.id === value.active) ? value.active : DefaultProcessName.id

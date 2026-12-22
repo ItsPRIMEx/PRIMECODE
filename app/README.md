@@ -1,7 +1,7 @@
-# Prime Code 2.2.21 - source archive
+# Prime Code 2.2.22 - source archive
 
 Reconstructed source for the Prime Code desktop client plus the packaging and
-reset customizations used for the 2.2.21 release.
+reset customizations used for the 2.2.22 release.
 
 ## Layout
 
@@ -21,7 +21,14 @@ reset customizations used for the 2.2.21 release.
 - `plugins/`
   Plugin resources shipped next to `app.asar`.
 - `package.json`
-  Runtime metadata from Prime Code 2.2.21.
+  Runtime metadata from Prime Code 2.2.22.
+
+## 2.2.22 changes
+
+- Refreshed `prime.md` and `prime-strict.md`, the bundled prompt packs.
+- Bumped the prompt-pack seed so saved copies of the bundled packs refresh on
+  startup while custom packs stay untouched.
+- Bumped the app version to 2.2.22 (package metadata, renderer, About tab).
 
 ## 2.2.21 changes
 

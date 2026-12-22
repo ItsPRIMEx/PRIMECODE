@@ -10,17 +10,26 @@ const RELEASES_URL = 'https://github.com/ItsPRIMEx/PRIMECODE/releases';
 const VIRUSTOTAL_URL =
   'https://www.virustotal.com/gui/file/274e3f659e8237bfa1f7f2455d2e8dc67384b69446f9cd21cea6f7c8e57e6fc7';
 const RELEASE = {
-  version: '2.2.21',
+  version: '2.2.22',
   size: '248.2 MB',
-  fileName: 'Prime-Code-Setup-2.2.21.exe',
-  bytes: 260288500,
-  sha256: 'B79CFAC139F397B86608E91A85DB2716193E47153AE259336234038CE1264D65',
+  fileName: 'Prime-Code-Setup-2.2.22.exe',
+  bytes: 260298085,
+  sha256: '74FDBF738821DDAFB75119AF053ACA31C1E077ABDC551A29ABEE9365EF60211C',
   published: 'December 22, 2026',
 };
 const SHA256 = RELEASE.sha256;
 const PUBLISHED = RELEASE.published;
 
 const CHANGELOG = [
+  {
+    version: '2.2.22',
+    date: 'December 22, 2026',
+    notes: [
+      'Refreshed the bundled Prime and Prime Strict prompt packs with the updated operating sheet.',
+      'Saved copies of the bundled packs refresh automatically on startup; custom packs are preserved.',
+      'About tab reports the installed app version (2.2.22).',
+    ],
+  },
   {
     version: '2.2.21',
     date: 'December 22, 2026',

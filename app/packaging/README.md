@@ -1,7 +1,7 @@
 # Packaging
 
 `package.json` here is the electron-builder configuration used to produce
-`Prime-Code-Setup-2.2.21.exe`.
+`Prime-Code-Setup-2.2.22.exe`.
 
 Build stage layout:
 
