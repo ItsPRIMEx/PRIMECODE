@@ -10,17 +10,26 @@ const RELEASES_URL = 'https://github.com/ItsPRIMEx/PRIMECODE/releases';
 const VIRUSTOTAL_URL =
   'https://www.virustotal.com/gui/file/274e3f659e8237bfa1f7f2455d2e8dc67384b69446f9cd21cea6f7c8e57e6fc7';
 const RELEASE = {
-  version: '2.2.25',
-  size: '248.2 MB',
-  fileName: 'Prime-Code-Setup-2.2.25.exe',
-  bytes: 260213066,
-  sha256: '754790D38EEF5DD7FE6F1B89675C1C051E849167A4AA6471AB613D1015AD327F',
+  version: '2.2.26',
+  size: '248.1 MB',
+  fileName: 'Prime-Code-Setup-2.2.26.exe',
+  bytes: 260200349,
+  sha256: 'F1BC20E229EADEF429561430F0BB2A4D803ABB9CB60C91AB970EEE12D2B12F53',
   published: 'December 23, 2026',
 };
 const SHA256 = RELEASE.sha256;
 const PUBLISHED = RELEASE.published;
 
 const CHANGELOG = [
+  {
+    version: '2.2.26',
+    date: 'December 23, 2026',
+    notes: [
+      'Added full Arcode reset rotation fallback chain (WARP WireGuard/MASQUE repair, warp-flip, warp-new, Tor NEWNYM, and free proxy bypass), and only marks reset complete when free usage is verified.',
+      'Fixed reset console startup reliability, single-flight locking, and visible PowerShell window for manual resets; bypassed proxy for the Prime Code account service.',
+      'Fixed Freebuff sign-in dialog ServerContext error, split Usage, Freebuff, and Reset into separate titlebar pills, added SQLite lock recovery on server startup, and refreshed bundled Prime prompt packs.',
+    ],
+  },
   {
     version: '2.2.25',
     date: 'December 23, 2026',

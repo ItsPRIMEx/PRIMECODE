@@ -5,7 +5,7 @@ const CORS = {
 };
 
 const BASELINE_DOWNLOADS = [
-  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.25.exe', size: '248.2 MB', bytes: 260213066, version: '2.2.25', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
+  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.26.exe', size: '248.1 MB', bytes: 260200349, version: '2.2.26', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
 ];
 
 const AUTH_LOG_CHANNEL_ID = '1583811956278693899';
@@ -743,7 +743,7 @@ export default {
       if (request.method === 'GET') {
         await incrementDownloadCount(env, build);
       }
-      return Response.redirect('https://github.com/ItsPRIMEx/PRIMECODE/releases/latest/download/Prime-Code-Setup-2.2.25.exe', 302);
+      return Response.redirect('https://github.com/ItsPRIMEx/PRIMECODE/releases/latest/download/Prime-Code-Setup-2.2.26.exe', 302);
     }
 
     if (pathname === '/api/auth/discord' && request.method === 'GET') {

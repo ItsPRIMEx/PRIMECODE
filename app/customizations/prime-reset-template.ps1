@@ -3,6 +3,21 @@ __READY_LINE__try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } c
 try { $Host.UI.RawUI.WindowTitle = 'Prime Code  |  usage reset' } catch {}
 Clear-Host
 
+# Single-flight mutex: never let two reset scripts run concurrently and clobber WARP/proxy state.
+$script:resetMutex = $null
+$script:hasResetMutex = $false
+try {
+  $createdNew = $false
+  $script:resetMutex = New-Object System.Threading.Mutex($false, 'Local\PrimeCodeUsageResetMutex', [ref]$createdNew)
+  $script:hasResetMutex = $script:resetMutex.WaitOne(0, $false)
+} catch {
+  $script:hasResetMutex = $true
+}
+if (-not $script:hasResetMutex) {
+  try { Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue } catch {}
+  exit 0
+}
+
 $script:uiStep = 0
 
 function Write-UiBox([string]$Label, [string]$Color = 'Gray') {
@@ -389,7 +404,13 @@ function Repair-Warp {
   $null = ProxyClient @('tunnel', 'endpoint', 'reset')
   $null = ProxyClient @('tunnel', 'protocol', 'set', 'WireGuard')
   $null = ProxyClient @('connect')
-  if (-not (Wait-WarpConnected 20)) { return $false }
+  if (-not (Wait-WarpConnected 15)) {
+    Step 'WireGuard did not connect; trying MASQUE...'
+    $null = ProxyClient @('disconnect')
+    $null = ProxyClient @('tunnel', 'protocol', 'set', 'MASQUE')
+    $null = ProxyClient @('connect')
+    if (-not (Wait-WarpConnected 15)) { return $false }
+  }
 
   $settings = ProxyClient @('settings')
   $script:useLocalProxy = ($settings -match ('WarpProxy on port ' + $warpPort))
@@ -398,13 +419,13 @@ function Repair-Warp {
   $verified = ProxyTraceInfo 12
   if ($verified -and $verified.Warp -eq 'on') { return $true }
 
-  # WireGuard connected but no traffic: reissue the registration and retry.
+  # Connected without traffic: reissue the registration and retry.
   Step 'WARP connected without traffic; renewing registration...'
   $null = ProxyClient @('registration', 'delete')
   $null = ProxyClient @('registration', 'new')
   $null = ProxyClient @('disconnect')
   $null = ProxyClient @('connect')
-  if (-not (Wait-WarpConnected 20)) { return $false }
+  if (-not (Wait-WarpConnected 18)) { return $false }
 
   $second = ProxyTraceInfo 12
   return [bool]($second -and $second.Warp -eq 'on')
@@ -474,10 +495,52 @@ function PrepareProxy {
   }
 }
 
-# Ported from arcode egress-bridge rotateWarp: disconnect/reconnect through proxy mode, flip the
-# tunnel protocol when the first route does not move the exit, and renew the registration when a
-# connected tunnel still exits from the same address. A route that cannot pass traffic is repaired
-# with the WireGuard-first proxy-mode sequence before it is accepted.
+# Ported from arcode rotate-ip.ps1 + egress-bridge: warp (disconnect/reconnect), warp-flip
+# (MASQUE <-> WireGuard), fix-warp (Repair-Warp), and warp-new (fresh registration).
+function Invoke-WarpFlip {
+  if (-not $warpCli) { return $false }
+  $protocol = Get-WarpProtocol
+  if (-not $protocol) { $protocol = 'WireGuard' }
+  $next = if ($protocol -ieq 'MASQUE') { 'WireGuard' } else { 'MASQUE' }
+  Step ('flipping WARP protocol (' + $protocol + ' -> ' + $next + ')...')
+  $null = ProxyClient @('tunnel', 'protocol', 'set', $next)
+  $null = ProxyClient @('disconnect')
+  Start-Sleep -Milliseconds 700
+  $null = ProxyClient @('connect')
+  if (-not (Wait-WarpConnected 20)) {
+    Step ('protocol ' + $next + ' did not connect; restoring ' + $protocol + '...')
+    $null = ProxyClient @('tunnel', 'protocol', 'set', $protocol)
+    $null = ProxyClient @('disconnect')
+    $null = ProxyClient @('connect')
+    $null = Wait-WarpConnected 15
+    return $false
+  }
+  $info = ProxyTraceInfo 10
+  if (-not $info -or $info.Warp -ne 'on') {
+    Step ('protocol ' + $next + ' passed no traffic; restoring ' + $protocol + '...')
+    $null = ProxyClient @('tunnel', 'protocol', 'set', $protocol)
+    $null = ProxyClient @('disconnect')
+    $null = ProxyClient @('connect')
+    $null = Wait-WarpConnected 15
+    return $false
+  }
+  return $true
+}
+
+function Invoke-WarpNewIdentity {
+  if (-not $warpCli) { return $null }
+  Step 'renewing the tunnel registration (warp-new)...'
+  $null = ProxyClient @('disconnect')
+  $null = ProxyClient @('registration', 'delete')
+  $null = ProxyClient @('registration', 'new')
+  PrepareProxy
+  $null = ProxyClient @('connect')
+  if (-not (Wait-WarpConnected 22)) { return $null }
+  $fresh = ProxyTraceInfo 12
+  if ($fresh -and $fresh.Warp -eq 'on') { return $fresh.Ip }
+  return $null
+}
+
 function RotateProxy([string]$away) {
   Start-OneClient
   PrepareProxy
@@ -493,43 +556,197 @@ function RotateProxy([string]$away) {
   $beforeInfo = ProxyTraceInfo 8
   $beforeIp = if ($beforeInfo -and $beforeInfo.Warp -eq 'on') { $beforeInfo.Ip } elseif ($away) { $away } else { $null }
 
-  $protocol = Get-WarpProtocol
-  if (-not $protocol) { $protocol = 'WireGuard' }
-  $next = if ($protocol -eq 'WireGuard') { 'MASQUE' } else { 'WireGuard' }
-  $null = ProxyClient @('tunnel', 'protocol', 'set', $next)
-  $null = ProxyClient @('disconnect')
-  $null = ProxyClient @('connect')
-
-  if (-not (Wait-WarpConnected 20)) {
-    $null = ProxyClient @('tunnel', 'protocol', 'set', $protocol)
-    $null = ProxyClient @('disconnect')
-    $null = ProxyClient @('connect')
-    if (-not (Wait-WarpConnected 15)) {
-      if (-not (Repair-Warp)) { return $null }
+  if (-not (Invoke-WarpFlip)) {
+    if (-not (Repair-Warp)) {
+      return (Invoke-WarpNewIdentity)
     }
   }
 
   $afterInfo = ProxyTraceInfo 10
   if (-not $afterInfo -or $afterInfo.Warp -ne 'on') {
-    if (-not (Repair-Warp)) { return $null }
+    if (-not (Repair-Warp)) { return (Invoke-WarpNewIdentity) }
     $afterInfo = ProxyTraceInfo 10
-    if (-not $afterInfo -or $afterInfo.Warp -ne 'on') { return $null }
+    if (-not $afterInfo -or $afterInfo.Warp -ne 'on') { return (Invoke-WarpNewIdentity) }
   }
 
   if ($beforeIp -and $beforeIp -eq $afterInfo.Ip) {
     # The tunnel is healthy but the exit did not move: renew the registration for a fresh one.
-    Step 'route unchanged; renewing the tunnel registration...'
-    $null = ProxyClient @('registration', 'delete')
-    $null = ProxyClient @('registration', 'new')
-    $null = ProxyClient @('disconnect')
-    $null = ProxyClient @('connect')
-    if (Wait-WarpConnected 20) {
-      $fresh = ProxyTraceInfo 10
-      if ($fresh -and $fresh.Warp -eq 'on') { return $fresh.Ip }
-    }
+    $freshIp = Invoke-WarpNewIdentity
+    if ($freshIp) { return $freshIp }
   }
 
   return $afterInfo.Ip
+}
+
+# Ported from arcode rotate-ip.ps1: Tor rotation fallback (SocksPort 9150, ControlPort 9151,
+# HTTPTunnelPort 9152 so Node/Electron/PowerShell can route over http://127.0.0.1:9152 directly).
+$torSocksPort = 9150
+$torControlPort = 9151
+$torHttpPort = 9152
+
+function Test-LocalTcpPort([int]$Port) {
+  $client = New-Object System.Net.Sockets.TcpClient
+  try {
+    $iar = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+    if (-not $iar.AsyncWaitHandle.WaitOne(400, $false)) { return $false }
+    $client.EndConnect($iar)
+    return $true
+  } catch {
+    return $false
+  } finally {
+    $client.Close()
+  }
+}
+
+function Get-TorPaths {
+  $torHome = Join-Path $env:LOCALAPPDATA 'PrimeCode\tor'
+  $candidates = @(
+    (Join-Path $env:LOCALAPPDATA 'Programs\ai.primecode.desktop\resources\tor\tor.exe'),
+    (Join-Path $torHome 'tor.exe'),
+    (Join-Path $env:USERPROFILE 'Desktop\Tor Browser\Browser\TorBrowser\Tor\tor.exe'),
+    (Join-Path $env:LOCALAPPDATA 'Tor Browser\Browser\TorBrowser\Tor\tor.exe')
+  )
+  $torExe = $null
+  foreach ($c in $candidates) {
+    if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) { $torExe = $c; break }
+  }
+  if (-not $torExe) {
+    $cmd = Get-Command 'tor.exe' -ErrorAction SilentlyContinue
+    if ($cmd) { $torExe = $cmd.Source }
+  }
+  $geoIp = $null
+  if ($torExe) {
+    $g = Join-Path (Split-Path -Parent $torExe) 'geoip'
+    if (Test-Path -LiteralPath $g -PathType Leaf) { $geoIp = $g }
+  }
+  $dataDir = Join-Path $torHome 'data'
+  return @{
+    Home   = $torHome
+    Exe    = $torExe
+    GeoIp  = $geoIp
+    Data   = $dataDir
+    Rc     = (Join-Path $torHome 'torrc')
+    Cookie = (Join-Path $dataDir 'control_auth_cookie')
+    Log    = (Join-Path $torHome 'tor.log')
+  }
+}
+
+function Start-TorIfNeeded {
+  $httpUp = Test-LocalTcpPort $torHttpPort
+  $controlUp = Test-LocalTcpPort $torControlPort
+  if ($httpUp -and $controlUp) { return 'already running' }
+
+  $paths = Get-TorPaths
+  if (-not $paths.Exe) { return $null }
+
+  New-Item -ItemType Directory -Force -Path $paths.Home, $paths.Data | Out-Null
+  $lines = @(
+    ('SocksPort 127.0.0.1:' + $torSocksPort),
+    ('HTTPTunnelPort 127.0.0.1:' + $torHttpPort),
+    ('ControlPort 127.0.0.1:' + $torControlPort),
+    'CookieAuthentication 1',
+    ('DataDirectory "' + $paths.Data + '"'),
+    ('Log notice file "' + $paths.Log + '"'),
+    'ClientOnly 1',
+    'AvoidDiskWrites 1'
+  )
+  if ($paths.GeoIp) { $lines += ('GeoIPFile "' + $paths.GeoIp + '"') }
+  [System.IO.File]::WriteAllText($paths.Rc, (($lines -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding $false))
+
+  Step ('starting Tor (' + $paths.Exe + ')...')
+  $proc = Start-Process -FilePath $paths.Exe -ArgumentList @('-f', $paths.Rc) -WindowStyle Hidden -PassThru
+  $deadline = (Get-Date).AddSeconds(35)
+  while ((Get-Date) -lt $deadline) {
+    if ($proc.HasExited) { return $null }
+    if ((Test-LocalTcpPort $torHttpPort) -and (Test-LocalTcpPort $torControlPort)) {
+      $raw = Get-Content -LiteralPath $paths.Log -Raw -ErrorAction SilentlyContinue
+      if ($raw -and $raw -match 'Bootstrapped 100%') { return 'started' }
+    }
+    Start-Sleep -Milliseconds 800
+  }
+  return $null
+}
+
+function Send-TorNewNym {
+  $paths = Get-TorPaths
+  $candidates = @(
+    $paths.Cookie,
+    (Join-Path $env:USERPROFILE '.local\share\opencode\tor\tordata\control_auth_cookie')
+  )
+  $cookie = $null
+  foreach ($c in $candidates) {
+    if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) { $cookie = $c; break }
+  }
+  if (-not $cookie) { return $false }
+
+  $bytes = [System.IO.File]::ReadAllBytes($cookie)
+  $hex = -join ($bytes | ForEach-Object { $_.ToString('x2') })
+  $client = New-Object System.Net.Sockets.TcpClient
+  try {
+    $client.Connect('127.0.0.1', $torControlPort)
+    $stream = $client.GetStream()
+    $writer = New-Object System.IO.StreamWriter($stream, [System.Text.Encoding]::ASCII)
+    $writer.NewLine = "`r`n"
+    $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII)
+    $writer.WriteLine('AUTHENTICATE ' + $hex)
+    $writer.Flush()
+    if (($reader.ReadLine()) -notmatch '^250') { return $false }
+    $writer.WriteLine('SIGNAL NEWNYM')
+    $writer.Flush()
+    if (($reader.ReadLine()) -notmatch '^250') { return $false }
+    $writer.WriteLine('QUIT')
+    $writer.Flush()
+    return $true
+  } catch {
+    return $false
+  } finally {
+    $client.Close()
+  }
+}
+
+function Try-TorFallback {
+  $state = Start-TorIfNeeded
+  if (-not $state) { return $false }
+  Step ('Tor ' + $state + '; requesting fresh circuit (SIGNAL NEWNYM)...')
+  $null = Send-TorNewNym
+  Start-Sleep -Seconds 2
+
+  $torProxy = 'http://127.0.0.1:' + $torHttpPort
+  $trace = $null
+  for ($i = 0; $i -lt 5 -and -not $trace; $i++) {
+    $trace = Get-Trace @{ UseBasicParsing = $true; Uri = 'https://www.cloudflare.com/cdn-cgi/trace'; TimeoutSec = 10 } $torProxy
+    if (-not $trace) { Start-Sleep -Seconds 2 }
+  }
+  if (-not $trace) {
+    Add-ResetLog 'tor circuit did not pass trace'
+    return $false
+  }
+
+  $script:proxy = $torProxy
+  $script:proxied = $true
+  $script:tlsBypass = $false
+
+  if (-not $probeCli) {
+    $script:failure = $null
+    $script:success = $true
+    Ok ('Tor exit active: ' + $trace)
+    return $true
+  }
+
+  Step 'confirming free usage works over Tor...'
+  $result = ConfirmUsage
+  if ($result -eq $true) {
+    $script:failure = $null
+    $script:success = $true
+    $script:verified = $true
+    Ok ('free usage works via Tor (' + $trace + ').')
+    return $true
+  }
+
+  $script:proxy = ''
+  $script:proxied = $false
+  $script:failure = if ($result -eq $null) { 'Tor exit could not verify free usage.' } else { 'Tor exit was still limited.' }
+  return $false
 }
 
 function SyncServiceProxy([string]$activeProxy, [bool]$TlsBypass = $false) {
@@ -1036,7 +1253,7 @@ try {
         $failure = 'the local proxy did not come up in time.'
         $warpFailures++
         if ($warpFailures -ge $warpFallbackAfter) {
-          if (Try-BypassFallback) { $success = $true }
+          if ((Try-TorFallback) -or (Try-BypassFallback)) { $success = $true }
           break
         }
         continue
@@ -1049,7 +1266,7 @@ try {
         $before = $after
         $warpFailures++
         if ($warpFailures -ge $warpFallbackAfter) {
-          if (Try-BypassFallback) { $success = $true }
+          if ((Try-TorFallback) -or (Try-BypassFallback)) { $success = $true }
           break
         }
         continue
@@ -1086,12 +1303,7 @@ try {
         break
       }
 
-      if ($result -eq $null) {
-        $success = $true
-        break
-      }
-
-      $failure = 'the limit was still counted after the proxy route changed.'
+      $failure = if ($result -eq $null) { 'the usage probe could not verify the new route.' } else { 'the limit was still counted after the proxy route changed.' }
       $proxied = $false
       $proxy = $null
       $warpFailures++
@@ -1102,7 +1314,7 @@ try {
     }
   } else {
     $failure = 'the local proxy is not installed on this machine.'
-    if (Try-BypassFallback) { $success = $true }
+    if ((Try-TorFallback) -or (Try-BypassFallback)) { $success = $true }
   }
 } catch {
   $failure = $_.Exception.Message
@@ -1200,13 +1412,18 @@ if ($statusFile) {
   } catch {}
 }
 
-# The run closes itself as soon as the work is done: no settle beat and no keypress wait,
-# so the window cannot park itself in the taskbar and block later ones.
+# The run closes itself as soon as the work is done; manual runs pause briefly so the result box is readable.
 try { Stop-Transcript | Out-Null } catch {}
+if (-not $automatic) {
+  Write-Host '  Closing in 5 seconds...' -ForegroundColor DarkGray
+  Start-Sleep -Seconds 5
+}
 
 # The launcher script exposes local paths and lives in shared temp; remove it before exit so
 # nothing is left behind for another local user to read.
 try { Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue } catch {}
+try { if ($script:hasResetMutex -and $script:resetMutex) { $script:resetMutex.ReleaseMutex() } } catch {}
+try { if ($script:resetMutex) { $script:resetMutex.Dispose() } } catch {}
 
 if ($failure -or ($probeCli -and -not $success)) { exit 1 }
 exit 0
