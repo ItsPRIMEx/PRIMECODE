@@ -35,19 +35,26 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // Settings rows are small; load them while idle so settings opens without a blank row.
   onCleanup(onIdle(() => void Section.preload()))
 
+  // The corner button is always present and checks only when clicked. An available update changes its label to the
+  // version and clicking installs; nothing runs automatically.
   ctx.add(TitlebarItem, () => {
     const current = state()
-    const installing = current?.status === "installing"
-    const ready = current?.status === "ready" || current?.status === "download-required"
+    if (!current || current.status === "disabled") return
 
-    if (!ready && !installing) return
+    const busy =
+      current.status === "checking" || current.status === "downloading" || current.status === "installing"
+    const ready = current.status === "ready" || current.status === "download-required"
+    const action = updaterAction(current)
 
     return {
       id: "update",
-      label: ctx.t("status.label"),
-      title: ctx.t(updaterAction(current).label),
-      busy: installing,
-      run: () => act("install"),
+      label: ready ? `Update ${current.version}`.trim() : ctx.t("status.label"),
+      title: ctx.t(action.label),
+      busy,
+      run: () => {
+        if (busy) return
+        act(ready ? "install" : "check")
+      },
     }
   })
 

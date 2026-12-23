@@ -97,7 +97,6 @@ export const iconNames = [
   "bailing",
   "azure",
   "azure-cognitive-services",
-  "antigravity",
   "anthropic",
   "amazon-bedrock",
   "alibaba",

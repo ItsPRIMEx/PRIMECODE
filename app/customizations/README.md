@@ -16,6 +16,8 @@ Automatic reset in 2.2.21:
   no longer depends on the persisted `usageAutoReset` setting.
 - Limits are detected from appended log lines matching the free/go usage limit
   patterns, then the reset bridge starts automatically.
-- Manual resets run from the `/reset` composer slash command. The corner pill,
-  composer quick-reset button, auto-reset switches, and their settings rows are
-  removed.
+- Manual resets run from the `/reset` composer slash command or the reset
+  button inside the titlebar usage pill. The main process writes the reset
+  template to a temp `.ps1` and starts `powershell.exe` hidden.
+- The corner pill, composer quick-reset button, auto-reset switches, and their
+  settings rows remain removed; the titlebar pill is status-only.

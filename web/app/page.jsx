@@ -10,17 +10,40 @@ const RELEASES_URL = 'https://github.com/ItsPRIMEx/PRIMECODE/releases';
 const VIRUSTOTAL_URL =
   'https://www.virustotal.com/gui/file/274e3f659e8237bfa1f7f2455d2e8dc67384b69446f9cd21cea6f7c8e57e6fc7';
 const RELEASE = {
-  version: '2.2.22',
+  version: '2.2.24',
   size: '248.2 MB',
-  fileName: 'Prime-Code-Setup-2.2.22.exe',
-  bytes: 260298085,
-  sha256: '74FDBF738821DDAFB75119AF053ACA31C1E077ABDC551A29ABEE9365EF60211C',
-  published: 'December 22, 2026',
+  fileName: 'Prime-Code-Setup-2.2.24.exe',
+  bytes: 260212829,
+  sha256: 'A137CBCEEB8F832479C6708D05E077BF3ABA1C050E31A0B97FCA94D36F0D39B7',
+  published: 'December 23, 2026',
 };
 const SHA256 = RELEASE.sha256;
 const PUBLISHED = RELEASE.published;
 
 const CHANGELOG = [
+  {
+    version: '2.2.24',
+    date: 'December 23, 2026',
+    notes: [
+      'Fixed usage resets failing when WARP stalled at Connecting or returned the same exit IP; reset now repairs WARP, cycles protocol, waits for Connected, and renews the tunnel registration.',
+      'Added a Freebuff sign-in button to the titlebar usage pill that opens the Freebuff provider sign-in flow.',
+      'Removed Antigravity support completely, including the bundled plugin, provider icons, and Open-in-app entries; old plugin config entries are cleaned up automatically.',
+      'About tab reports the installed app version (2.2.24).',
+    ],
+  },
+  {
+    version: '2.2.23',
+    date: 'December 23, 2026',
+    notes: [
+      'Removed automatic update checks at startup and every 10 minutes; the corner Update button now checks when clicked, notifies when an update is ready, and installs it.',
+      'Blocked downgrades so an older release is never offered as an update.',
+      'Fixed staged updates: the installer ships the --stage handler again, so updates unpack next to the app and install without the interactive setup flow.',
+      'Added a titlebar usage pill next to the window controls showing tokens used today, allowance left, and reset progress.',
+      'Added a reset button inside the usage pill and made the reset PowerShell start hidden with no console window.',
+      'Kept the refreshed Prime and Prime Strict prompt packs and preserved custom packs.',
+      'About tab reports the installed app version (2.2.23).',
+    ],
+  },
   {
     version: '2.2.22',
     date: 'December 22, 2026',

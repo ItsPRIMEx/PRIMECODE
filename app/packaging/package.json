@@ -1,7 +1,7 @@
 {
   "name": "@opencode/desktop",
   "private": true,
-  "version": "2.2.22",
+  "version": "2.2.24",
   "type": "module",
   "main": "./out/main/cloudflare-client.js",
   "description": "Prime Code desktop client",
@@ -67,6 +67,7 @@
       "artifactName": "Prime-Code-Setup-${version}.${ext}"
     },
     "nsis": {
+      "include": "resources/windows/installer.nsh",
       "oneClick": true,
       "perMachine": false,
       "deleteAppDataOnUninstall": false,

@@ -35,6 +35,7 @@ import { ActivityRing } from "@opencode/ui/activity-ring"
 import { RecentlyClosedTabsMenu } from "./recently-closed-tabs-menu"
 import { useSettingsDialog } from "@/settings/command"
 import { TitlebarItems, useTitlebarItems } from "@/runtime/plugin/titlebar-items"
+import { TitlebarUsagePill } from "./usage-pill"
 import { createRouteTabSync } from "./route-sync"
 import {
   INITIAL_MOBILE_TABS_STATE,
@@ -820,7 +821,11 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                 <Show when={!props.verticalTabs}>
                   <div class="relative z-20 flex shrink-0 items-center justify-end gap-0 overflow-visible">
                     <TitlebarItems items={titlebarItems} />
+                    <TitlebarUsagePill />
                   </div>
+                </Show>
+                <Show when={props.verticalTabs}>
+                  <TitlebarUsagePill />
                 </Show>
               </div>
             )

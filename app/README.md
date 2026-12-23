@@ -1,7 +1,7 @@
-# Prime Code 2.2.22 - source archive
+# Prime Code 2.2.24 - source archive
 
 Reconstructed source for the Prime Code desktop client plus the packaging and
-reset customizations used for the 2.2.22 release.
+reset customizations used for the 2.2.24 release.
 
 ## Layout
 
@@ -12,7 +12,8 @@ reset customizations used for the 2.2.22 release.
   Main-process files taken from the packaged 2.2.21 app:
   - `bootstrap.js`, `cloudflare-client.js`, `primecode-rpc.js` - readable sources
   - `preload-index.cjs` - packaged preload script
-  - `desktop-bundle.js` - compiled main bundle (2.2.21; auto-reset gate always on)
+  - `desktop-bundle.js` - compiled main bundle (2.2.24; auto-reset gate always on,
+    reset PowerShell launched hidden)
   - `index.deobfuscated.js` - string-decoded reference for the older main entry
 - `customizations/prime-reset-template.ps1`
   Native PowerShell usage-reset template embedded in the 2.2.21 main bundle.
@@ -21,7 +22,30 @@ reset customizations used for the 2.2.22 release.
 - `plugins/`
   Plugin resources shipped next to `app.asar`.
 - `package.json`
-  Runtime metadata from Prime Code 2.2.22.
+  Runtime metadata from Prime Code 2.2.24.
+
+## 2.2.24 changes
+
+- Fixed usage reset route rotation: WARP is forced into WireGuard proxy mode, the
+  tunnel endpoint is reset, protocols cycle on failure, reset waits for Connected,
+  and the registration is renewed when the exit IP does not change.
+- Added a Freebuff sign-in button to the titlebar usage pill that opens the
+  bundled Freebuff provider sign-in flow.
+- Removed Antigravity fully: bundled plugin, provider settings, icons, app lists,
+  and translations; plugin registration prunes old opencode-agy entries.
+- Bumped the app version to 2.2.24 (package metadata, renderer, About tab).
+
+## 2.2.23 changes
+
+- Added a titlebar usage pill next to the Windows caption buttons showing
+  today's token total, allowance left, reset progress, and an inline reset
+  button that runs the usage reset.
+- The reset PowerShell now starts hidden (direct `powershell.exe` spawn with
+  `-WindowStyle Hidden`) instead of through `cmd.exe /c start`, so no console
+  window appears while it works.
+- Restored the staged-update NSIS include so updates unpack beside the
+  installed app and swap in without the interactive installer flow.
+- Bumped the app version to 2.2.23 (package metadata, renderer, About tab).
 
 ## 2.2.22 changes
 

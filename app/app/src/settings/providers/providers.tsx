@@ -42,7 +42,6 @@ const PROVIDER_NOTES = [
   { match: (id: string) => id.startsWith("github-copilot"), key: "dialog.provider.copilot.note" },
   { match: (id: string) => id === "openai", key: "dialog.provider.openai.note" },
   { match: (id: string) => id === "google", key: "dialog.provider.google.note" },
-  { match: (id: string) => id === "antigravity", key: "dialog.provider.antigravity.note" },
   { match: (id: string) => id === "freebuff", key: "dialog.provider.freebuff.note" },
   { match: (id: string) => id === "openrouter", key: "dialog.provider.openrouter.note" },
   { match: (id: string) => id === "vercel", key: "dialog.provider.vercel.note" },

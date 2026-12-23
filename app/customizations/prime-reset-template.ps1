@@ -314,8 +314,15 @@ function ProxyClient($arguments) {
   return ((& $warpCli $arguments 2>&1 | Out-String).Trim())
 }
 
+function ProxyTraceInfo([int]$seconds) {
+  $proxy = 'http://127.0.0.1:' + $warpPort
+  return (Get-TraceInfo @{ UseBasicParsing = $true; Uri = 'https://www.cloudflare.com/cdn-cgi/trace'; TimeoutSec = $seconds } $proxy)
+}
+
 function ProxyTrace([int]$seconds) {
-  return (Get-Trace @{ UseBasicParsing = $true; Uri = 'https://www.cloudflare.com/cdn-cgi/trace'; TimeoutSec = $seconds } ('http://127.0.0.1:' + $warpPort))
+  $info = ProxyTraceInfo $seconds
+  if (-not $info -or $info.Warp -notin @('on', 'plus')) { return $null }
+  return $info.Ip
 }
 
 function WaitProxy([string]$away, [int]$seconds) {
@@ -323,8 +330,10 @@ function WaitProxy([string]$away, [int]$seconds) {
 
   while ((Get-Date) -lt $deadline) {
     if ($script:useLocalProxy) {
-      $ip = ProxyTrace 10
-      if ($ip -and $ip -ne $away) { return $ip }
+      $info = ProxyTraceInfo 10
+      if ($info -and ($info.Warp -in @('on', 'plus')) -and $info.Ip -and $info.Ip -ne $away) {
+        return $info.Ip
+      }
     } else {
       $info = Get-TraceInfo @{ UseBasicParsing = $true; Uri = 'https://www.cloudflare.com/cdn-cgi/trace'; TimeoutSec = 10 }
       if ($info -and ($info.Warp -in @('on', 'plus')) -and $info.Ip -and $info.Ip -ne $away) {
@@ -336,6 +345,69 @@ function WaitProxy([string]$away, [int]$seconds) {
   }
 
   return $null
+}
+
+function Get-WarpProtocol {
+  $settings = ProxyClient @('settings')
+  if ($settings -match '(?i)WARP tunnel protocol:\s*(\w+)') { return $Matches[1] }
+  return ''
+}
+
+# `warp-cli` reports success before the tunnel actually carries traffic, so poll the client's own
+# status until it reads Connected instead of trusting the exit code of `connect`. Newer clients
+# print "Status update: Connected" rather than a bare "Connected" first line.
+function Get-WarpStatus {
+  $out = ProxyClient @('status')
+  if ($out -match '(?im)^\s*Status update:\s*(.+)$') { return $Matches[1].Trim() }
+  if ($out -match '(?im)^\s*(\S.*)$') { return $Matches[1].Trim() }
+  return $out
+}
+
+function Wait-WarpConnected([int]$seconds) {
+  $deadline = (Get-Date).AddSeconds($seconds)
+
+  while ((Get-Date) -lt $deadline) {
+    if ((Get-WarpStatus) -match '^Connected') {
+      Start-Sleep -Milliseconds 700
+      return $true
+    }
+    Start-Sleep -Milliseconds 700
+  }
+
+  return $false
+}
+
+# The "Connecting... 26%" hang is MASQUE / Happy Eyeballs failing to establish QUIC through a
+# TLS-inspecting firewall or a UDP-blocked network. WireGuard over UDP 2408 (or its TCP
+# fallback) is the reliable path; proxy mode on 127.0.0.1:<warpPort> lets the trace verify real
+# traffic instead of trusting the client's status. If it connects without passing traffic, the
+# registration is renewed and retried (ported from arcode egress-bridge fixWarp).
+function Repair-Warp {
+  $null = ProxyClient @('disconnect')
+  $null = ProxyClient @('mode', 'proxy')
+  $null = ProxyClient @('proxy', 'port', [string]$warpPort)
+  $null = ProxyClient @('tunnel', 'endpoint', 'reset')
+  $null = ProxyClient @('tunnel', 'protocol', 'set', 'WireGuard')
+  $null = ProxyClient @('connect')
+  if (-not (Wait-WarpConnected 20)) { return $false }
+
+  $settings = ProxyClient @('settings')
+  $script:useLocalProxy = ($settings -match ('WarpProxy on port ' + $warpPort))
+  if (-not $script:useLocalProxy) { return $false }
+
+  $verified = ProxyTraceInfo 12
+  if ($verified -and $verified.Warp -eq 'on') { return $true }
+
+  # WireGuard connected but no traffic: reissue the registration and retry.
+  Step 'WARP connected without traffic; renewing registration...'
+  $null = ProxyClient @('registration', 'delete')
+  $null = ProxyClient @('registration', 'new')
+  $null = ProxyClient @('disconnect')
+  $null = ProxyClient @('connect')
+  if (-not (Wait-WarpConnected 20)) { return $false }
+
+  $second = ProxyTraceInfo 12
+  return [bool]($second -and $second.Warp -eq 'on')
 }
 
 # The Cloudflare One Client (WARP) has to be running before the CLI can rotate anything:
@@ -402,20 +474,62 @@ function PrepareProxy {
   }
 }
 
-# A new key pair keeps the registration and moves the exit, which is the whole reset: no account is
-# recreated, nothing is downloaded, and every run leaves from an address the last one did not use.
+# Ported from arcode egress-bridge rotateWarp: disconnect/reconnect through proxy mode, flip the
+# tunnel protocol when the first route does not move the exit, and renew the registration when a
+# connected tunnel still exits from the same address. A route that cannot pass traffic is repaired
+# with the WireGuard-first proxy-mode sequence before it is accepted.
 function RotateProxy([string]$away) {
   Start-OneClient
   PrepareProxy
 
-  $null = ProxyClient @('tunnel', 'rotate-keys')
+  # A stalled "Connecting... 26%" tunnel cannot rotate; repair it with WireGuard first.
+  $status = Get-WarpStatus
+  if ($status -notmatch '^Connected' -or $status -match 'connecting|26%') {
+    Step 'tunnel is stuck (Connecting... 26%); repairing with WireGuard...'
+    if (-not (Repair-Warp)) { return (WaitProxy $away 12) }
+    return (WaitProxy $away 12)
+  }
+
+  $beforeInfo = ProxyTraceInfo 8
+  $beforeIp = if ($beforeInfo -and $beforeInfo.Warp -eq 'on') { $beforeInfo.Ip } elseif ($away) { $away } else { $null }
+
+  $protocol = Get-WarpProtocol
+  if (-not $protocol) { $protocol = 'WireGuard' }
+  $next = if ($protocol -eq 'WireGuard') { 'MASQUE' } else { 'WireGuard' }
+  $null = ProxyClient @('tunnel', 'protocol', 'set', $next)
   $null = ProxyClient @('disconnect')
-
-  Start-Sleep -Milliseconds 1500
-
   $null = ProxyClient @('connect')
 
-  return (WaitProxy $away 75)
+  if (-not (Wait-WarpConnected 20)) {
+    $null = ProxyClient @('tunnel', 'protocol', 'set', $protocol)
+    $null = ProxyClient @('disconnect')
+    $null = ProxyClient @('connect')
+    if (-not (Wait-WarpConnected 15)) {
+      if (-not (Repair-Warp)) { return $null }
+    }
+  }
+
+  $afterInfo = ProxyTraceInfo 10
+  if (-not $afterInfo -or $afterInfo.Warp -ne 'on') {
+    if (-not (Repair-Warp)) { return $null }
+    $afterInfo = ProxyTraceInfo 10
+    if (-not $afterInfo -or $afterInfo.Warp -ne 'on') { return $null }
+  }
+
+  if ($beforeIp -and $beforeIp -eq $afterInfo.Ip) {
+    # The tunnel is healthy but the exit did not move: renew the registration for a fresh one.
+    Step 'route unchanged; renewing the tunnel registration...'
+    $null = ProxyClient @('registration', 'delete')
+    $null = ProxyClient @('registration', 'new')
+    $null = ProxyClient @('disconnect')
+    $null = ProxyClient @('connect')
+    if (Wait-WarpConnected 20) {
+      $fresh = ProxyTraceInfo 10
+      if ($fresh -and $fresh.Warp -eq 'on') { return $fresh.Ip }
+    }
+  }
+
+  return $afterInfo.Ip
 }
 
 function SyncServiceProxy([string]$activeProxy, [bool]$TlsBypass = $false) {

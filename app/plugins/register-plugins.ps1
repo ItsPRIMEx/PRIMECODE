@@ -38,10 +38,6 @@ function Set-PackagePath($Entry, [string]$Package) {
 
 $entries = @(
     [pscustomobject]@{
-        Key     = 'opencode-agy'
-        Package = (ConvertTo-ForwardPath (Join-Path $PluginsDir 'opencode-agy'))
-    },
-    [pscustomobject]@{
         Key     = 'freebuff-opencode-plugin'
         Package = (ConvertTo-ForwardPath (Join-Path $PluginsDir 'freebuff-opencode-plugin\.opencode\plugins\freebuff'))
     }
@@ -60,13 +56,27 @@ if ($null -eq $config) {
     $config = [pscustomobject]@{}
 }
 
+$changed = $false
 $plugins = @()
 $hasPlugins = $null -ne $config.PSObject.Properties['plugins'] -and $null -ne $config.plugins
 if ($hasPlugins) {
     $plugins = @($config.plugins)
 }
 
-$changed = $false
+# Antigravity (opencode-agy) is no longer bundled; drop entries pointing at it.
+if ($hasPlugins) {
+    $kept = @()
+    foreach ($plugin in $plugins) {
+        $value = Get-PackagePath $plugin
+        if ($value -and $value.Replace('\', '/').IndexOf('opencode-agy', [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            $changed = $true
+            continue
+        }
+        $kept += $plugin
+    }
+    $plugins = $kept
+}
+
 foreach ($entry in $entries) {
     $matchIndex = -1
     for ($i = 0; $i -lt $plugins.Count; $i++) {
