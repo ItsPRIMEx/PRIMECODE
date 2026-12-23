@@ -132,8 +132,14 @@ export function TitlebarUsagePill() {
     if (fbBusy() || resetting()) return
     setFbBusy(true)
     void import("@/providers/connect/dialog")
-      .then(({ DialogConnectProvider }) => {
-        void dialog.show(() => <DialogConnectProvider selection={"freebuff" as never} />)
+      .then(({ DialogConnectProvider, useProviderConnectController }) => {
+        const controller = useProviderConnectController()
+        controller.select("freebuff")
+        let directory: string | undefined
+        try {
+          directory = workspaceLocation?.()?.ref?.directory
+        } catch {}
+        void dialog.show(() => <DialogConnectProvider controller={controller as never} directory={directory} />)
       })
       .catch(() => flash("Freebuff sign-in unavailable"))
       .finally(() => setFbBusy(false))

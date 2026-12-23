@@ -10,17 +10,25 @@ const RELEASES_URL = 'https://github.com/ItsPRIMEx/PRIMECODE/releases';
 const VIRUSTOTAL_URL =
   'https://www.virustotal.com/gui/file/274e3f659e8237bfa1f7f2455d2e8dc67384b69446f9cd21cea6f7c8e57e6fc7';
 const RELEASE = {
-  version: '2.2.24',
+  version: '2.2.25',
   size: '248.2 MB',
-  fileName: 'Prime-Code-Setup-2.2.24.exe',
-  bytes: 260212829,
-  sha256: 'A137CBCEEB8F832479C6708D05E077BF3ABA1C050E31A0B97FCA94D36F0D39B7',
+  fileName: 'Prime-Code-Setup-2.2.25.exe',
+  bytes: 260213066,
+  sha256: '754790D38EEF5DD7FE6F1B89675C1C051E849167A4AA6471AB613D1015AD327F',
   published: 'December 23, 2026',
 };
 const SHA256 = RELEASE.sha256;
 const PUBLISHED = RELEASE.published;
 
 const CHANGELOG = [
+  {
+    version: '2.2.25',
+    date: 'December 23, 2026',
+    notes: [
+      'Fixed the Freebuff button in the titlebar usage pill so it preselects Freebuff in the provider sign-in dialog instead of opening the generic provider picker.',
+      'About tab reports the installed app version (2.2.25).',
+    ],
+  },
   {
     version: '2.2.24',
     date: 'December 23, 2026',

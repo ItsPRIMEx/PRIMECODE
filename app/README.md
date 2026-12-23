@@ -1,7 +1,7 @@
-# Prime Code 2.2.24 - source archive
+# Prime Code 2.2.25 - source archive
 
 Reconstructed source for the Prime Code desktop client plus the packaging and
-reset customizations used for the 2.2.24 release.
+reset customizations used for the 2.2.25 release.
 
 ## Layout
 
@@ -22,7 +22,13 @@ reset customizations used for the 2.2.24 release.
 - `plugins/`
   Plugin resources shipped next to `app.asar`.
 - `package.json`
-  Runtime metadata from Prime Code 2.2.24.
+  Runtime metadata from Prime Code 2.2.25.
+
+## 2.2.25 changes
+
+- Fixed the titlebar Freebuff button so it opens the provider sign-in dialog
+  with Freebuff already selected instead of showing the generic provider picker.
+- Bumped the app version to 2.2.25 (package metadata, renderer, About tab).
 
 ## 2.2.24 changes
 
