@@ -10,17 +10,26 @@ const RELEASES_URL = 'https://github.com/ItsPRIMEx/PRIMECODE/releases';
 const VIRUSTOTAL_URL =
   'https://www.virustotal.com/gui/file/274e3f659e8237bfa1f7f2455d2e8dc67384b69446f9cd21cea6f7c8e57e6fc7';
 const RELEASE = {
-  version: '2.2.26',
+  version: '2.2.27',
   size: '248.1 MB',
-  fileName: 'Prime-Code-Setup-2.2.26.exe',
-  bytes: 260200349,
-  sha256: 'F1BC20E229EADEF429561430F0BB2A4D803ABB9CB60C91AB970EEE12D2B12F53',
-  published: 'December 23, 2026',
+  fileName: 'Prime-Code-Setup-2.2.27.exe',
+  bytes: 260200154,
+  sha256: '0F9EFCD460BFA2D1C437F7493237BBBA5317A57D4E5C1967EE1BBED0E06F6C8A',
+  published: 'December 24, 2026',
 };
 const SHA256 = RELEASE.sha256;
 const PUBLISHED = RELEASE.published;
 
 const CHANGELOG = [
+  {
+    version: '2.2.27',
+    date: 'December 24, 2026',
+    notes: [
+      'Added custom saved proxy manager in the titlebar Proxies pill (with canonical userinfo encoding, stale-route watchdog, and direct bypass for getprimecode.pages.dev).',
+      'Fixed WARP 26% hang during usage resets by renewing registration and falling back to full-tunnel WireGuard mode when MASQUE proxy stalls.',
+      'Made app updates click-only (disabled background auto-download and silent install on quit) and added SQLite lock recovery on server startup.',
+    ],
+  },
   {
     version: '2.2.26',
     date: 'December 23, 2026',

@@ -56,25 +56,7 @@ $bypassPluginDir = 'C:\Users\Admin\Downloads\opencode-bypass-fixed-1\opencode-by
 $bypassPluginJs = 'C:\Users\Admin\Downloads\opencode-bypass-fixed-1\opencode-bypass-fixed\plugin\index.js'
 $bypassPanelDir = 'C:\Users\Admin\Downloads\opencode-bypass-fixed-1\opencode-bypass-fixed\panel'
 $bypassDataDir = Join-Path $env:LOCALAPPDATA 'PrimeCode\opencode-bypass'
-$bypassProxySources = @(
-  'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt',
-  'https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt',
-  'https://raw.githubusercontent.com/clarketm/proxy-list/master/proxy-list-raw.txt',
-  'https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&proxy_format=protocolipport&format=text&protocol=http',
-  'https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt',
-  'https://raw.githubusercontent.com/proxmint/free-proxy-list/main/proxies/http.txt',
-  'https://raw.githubusercontent.com/solproxy/sol-free-proxy-list/main/http.txt',
-  'https://raw.githubusercontent.com/FusionProxies/free-proxy-list/main/proxies/http.txt',
-  'https://raw.githubusercontent.com/gproxynet/free-proxy-list/main/http.txt',
-  'https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/http.txt',
-  'https://raw.githubusercontent.com/proxio-io/proxy-list/main/http.txt',
-  'https://raw.githubusercontent.com/VPSLabCloud/VPSLab-Free-Proxy-List/main/http_all.txt',
-  'https://raw.githubusercontent.com/MrMarble/proxy-list/main/http.txt',
-  'https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/protocols/http/data.txt',
-  'https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/http/data.txt',
-  'https://raw.githubusercontent.com/MADEVAL/free-proxy-list/main/http.txt',
-  'https://api.proxyscraper.com/v1/http.txt'
-)
+$customProxyFile = Join-Path $bypassDataDir 'custom-proxies.txt'
 $proxy = ''
 $proxied = $false
 $useLocalProxy = $false
@@ -217,7 +199,7 @@ function TestUsage {
     $env:HTTP_PROXY = $script:proxy
     $env:HTTPS_PROXY = $script:proxy
     $env:PRIMECODE_PROXY = $script:proxy
-    $env:NO_PROXY = (@($env:NO_PROXY, '127.0.0.1', 'localhost', '::1') | Where-Object { $_ } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique) -join ','
+    $env:NO_PROXY = (@($env:NO_PROXY, '127.0.0.1', 'localhost', '::1', 'getprimecode.pages.dev', '.getprimecode.pages.dev', '*.getprimecode.pages.dev') | Where-Object { $_ } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique) -join ','
   }
 
   if ($script:tlsBypass) {
@@ -301,7 +283,10 @@ function ConfirmUsage {
       continue
     }
 
-    if ($successes -eq 0) { Step 'still limited here...' }
+    if ($successes -eq 0) {
+      Step 'still limited here...'
+      if ($attempt -ge 2) { return $false }
+    }
   }
 
   return $false
@@ -402,7 +387,41 @@ function Repair-Warp {
   $null = ProxyClient @('mode', 'proxy')
   $null = ProxyClient @('proxy', 'port', [string]$warpPort)
   $null = ProxyClient @('tunnel', 'endpoint', 'reset')
+
+  $settings = ProxyClient @('settings')
+  $script:useLocalProxy = ($settings -match ('WarpProxy on port ' + $warpPort))
+  if ($script:useLocalProxy) {
+    # Current Cloudflare WARP clients only support MASQUE in proxy mode.
+    $null = ProxyClient @('tunnel', 'protocol', 'set', 'MASQUE')
+    $null = ProxyClient @('connect')
+    if (Wait-WarpConnected 15) {
+      $verified = ProxyTraceInfo 10
+      if ($verified -and $verified.Warp -in @('on', 'plus')) { return $true }
+    }
+
+    # Proxy-mode MASQUE stalled at 26% or connected without traffic: renew registration and retry.
+    Step 'WARP proxy stalled; renewing registration...'
+    $null = ProxyClient @('disconnect')
+    $null = ProxyClient @('registration', 'delete')
+    $null = ProxyClient @('registration', 'new')
+    $null = ProxyClient @('mode', 'proxy')
+    $null = ProxyClient @('proxy', 'port', [string]$warpPort)
+    $null = ProxyClient @('tunnel', 'protocol', 'set', 'MASQUE')
+    $null = ProxyClient @('tunnel', 'endpoint', 'reset')
+    $null = ProxyClient @('connect')
+    if (Wait-WarpConnected 15) {
+      $second = ProxyTraceInfo 10
+      if ($second -and $second.Warp -in @('on', 'plus')) { return $true }
+    }
+  }
+
+  # MASQUE proxy mode failed (e.g. QUIC blocked / 26% hang): switch to full-tunnel WireGuard mode.
+  Step 'MASQUE stalled; switching to WireGuard tunnel...'
+  $script:useLocalProxy = $false
+  $null = ProxyClient @('disconnect')
+  $null = ProxyClient @('mode', 'warp')
   $null = ProxyClient @('tunnel', 'protocol', 'set', 'WireGuard')
+  $null = ProxyClient @('tunnel', 'endpoint', 'reset')
   $null = ProxyClient @('connect')
   if (-not (Wait-WarpConnected 15)) {
     Step 'WireGuard did not connect; trying MASQUE...'
@@ -412,23 +431,8 @@ function Repair-Warp {
     if (-not (Wait-WarpConnected 15)) { return $false }
   }
 
-  $settings = ProxyClient @('settings')
-  $script:useLocalProxy = ($settings -match ('WarpProxy on port ' + $warpPort))
-  if (-not $script:useLocalProxy) { return $false }
-
-  $verified = ProxyTraceInfo 12
-  if ($verified -and $verified.Warp -eq 'on') { return $true }
-
-  # Connected without traffic: reissue the registration and retry.
-  Step 'WARP connected without traffic; renewing registration...'
-  $null = ProxyClient @('registration', 'delete')
-  $null = ProxyClient @('registration', 'new')
-  $null = ProxyClient @('disconnect')
-  $null = ProxyClient @('connect')
-  if (-not (Wait-WarpConnected 18)) { return $false }
-
-  $second = ProxyTraceInfo 12
-  return [bool]($second -and $second.Warp -eq 'on')
+  $direct = Get-TraceInfo @{ UseBasicParsing = $true; Uri = 'https://www.cloudflare.com/cdn-cgi/trace'; TimeoutSec = 10 }
+  return [bool]($direct -and ($direct.Warp -in @('on', 'plus')) -and $direct.Ip)
 }
 
 # The Cloudflare One Client (WARP) has to be running before the CLI can rotate anything:
@@ -490,6 +494,11 @@ function PrepareProxy {
 
   if ($settings -match ('WarpProxy on port ' + $warpPort)) {
     $script:useLocalProxy = $true
+    # Current Cloudflare WARP clients only run proxy mode over MASQUE; WireGuard refuses to
+    # start the tunnel in this mode, so the local proxy port never opens.
+    if ((Get-WarpProtocol) -notmatch '^MASQUE$') {
+      $null = ProxyClient @('tunnel', 'protocol', 'set', 'MASQUE')
+    }
   } else {
     $script:useLocalProxy = $false
   }
@@ -501,6 +510,16 @@ function Invoke-WarpFlip {
   if (-not $warpCli) { return $false }
   $protocol = Get-WarpProtocol
   if (-not $protocol) { $protocol = 'WireGuard' }
+  if ($script:useLocalProxy -and $protocol -ieq 'MASQUE') {
+    # Proxy mode only supports MASQUE, so rotate by reconnecting the tunnel instead of flipping.
+    Step 'reconnecting the WARP proxy tunnel...'
+    $null = ProxyClient @('disconnect')
+    Start-Sleep -Milliseconds 700
+    $null = ProxyClient @('connect')
+    if (-not (Wait-WarpConnected 20)) { return $false }
+    $info = ProxyTraceInfo 10
+    return [bool]($info -and $info.Warp -eq 'on')
+  }
   $next = if ($protocol -ieq 'MASQUE') { 'WireGuard' } else { 'MASQUE' }
   Step ('flipping WARP protocol (' + $protocol + ' -> ' + $next + ')...')
   $null = ProxyClient @('tunnel', 'protocol', 'set', $next)
@@ -545,12 +564,14 @@ function RotateProxy([string]$away) {
   Start-OneClient
   PrepareProxy
 
-  # A stalled "Connecting... 26%" tunnel cannot rotate; repair it with WireGuard first.
+  # A stalled "Connecting... 26%" tunnel cannot rotate; repair it (including WireGuard fallback).
   $status = Get-WarpStatus
   if ($status -notmatch '^Connected' -or $status -match 'connecting|26%') {
-    Step 'tunnel is stuck (Connecting... 26%); repairing with WireGuard...'
-    if (-not (Repair-Warp)) { return (WaitProxy $away 12) }
-    return (WaitProxy $away 12)
+    Step 'tunnel is stuck (Connecting... 26%); repairing WARP...'
+    if (-not (Repair-Warp)) { return (Invoke-WarpNewIdentity) }
+    $repairedInfo = if ($script:useLocalProxy) { ProxyTraceInfo 10 } else { Get-TraceInfo @{ UseBasicParsing = $true; Uri = 'https://www.cloudflare.com/cdn-cgi/trace'; TimeoutSec = 10 } }
+    if ($repairedInfo -and ($repairedInfo.Warp -in @('on', 'plus')) -and $repairedInfo.Ip) { return $repairedInfo.Ip }
+    return (WaitProxy $away 10)
   }
 
   $beforeInfo = ProxyTraceInfo 8
@@ -780,8 +801,8 @@ function SyncServiceProxy([string]$activeProxy, [bool]$TlsBypass = $false) {
         $envMap['HTTPS_PROXY'] = $activeProxy
         $envMap['http_proxy'] = $activeProxy
         $envMap['https_proxy'] = $activeProxy
-        $envMap['NO_PROXY'] = '127.0.0.1,localhost,::1'
-        $envMap['no_proxy'] = '127.0.0.1,localhost,::1'
+        $envMap['NO_PROXY'] = '127.0.0.1,localhost,::1,getprimecode.pages.dev,.getprimecode.pages.dev,*.getprimecode.pages.dev'
+        $envMap['no_proxy'] = '127.0.0.1,localhost,::1,getprimecode.pages.dev,.getprimecode.pages.dev,*.getprimecode.pages.dev'
         if ($TlsBypass) {
           $envMap['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'
           $envMap['ALLOW_INSECURE_TLS'] = '1'
@@ -950,22 +971,65 @@ namespace PrimeBypass {
   }
 }
 
-function ConvertTo-BypassProxy([string]$Line) {
+# before WARP and Tor, rotating through the saved order one reset at a time.
+function ConvertTo-EncodedUserInfo([string]$Raw) {
+  if (-not $Raw) { return '' }
+  $decoded = $Raw
+  try { $decoded = [Uri]::UnescapeDataString($Raw) } catch {}
+  $parts = $decoded -split ':', 2
+  $user = [Uri]::EscapeDataString($parts[0])
+  if ($parts.Count -gt 1) { return ($user + ':' + [Uri]::EscapeDataString($parts[1])) }
+  return $user
+}
+
+function ConvertTo-CustomProxy([string]$Line) {
   if (-not $Line) { return $null }
   $value = $Line.Trim()
   if (-not $value -or $value.StartsWith('#')) { return $null }
 
   $proxyHost = ''
   $port = 0
+  $userInfo = ''
+  $scheme = 'http'
 
-  if ($value -match '://') {
-    try { $uri = [Uri]$value } catch { return $null }
-    if ($uri.Scheme -ne 'http' -and $uri.Scheme -ne 'https') { return $null }
-    $proxyHost = $uri.Host
-    $port = $uri.Port
-    if ($port -le 0) {
-      if ($uri.Scheme -eq 'https') { $port = 443 } else { $port = 80 }
+  if ($value -match '^([A-Za-z][A-Za-z0-9+.-]*)://(.*)$') {
+    $scheme = $Matches[1].ToLowerInvariant()
+    if ($scheme -ne 'http' -and $scheme -ne 'https') { return $null }
+    $rest = $Matches[2]
+    # Split credentials at the last '@' so a raw '@' inside the password still parses.
+    $at = $rest.LastIndexOf('@')
+    if ($at -ge 0) {
+      $userInfo = ConvertTo-EncodedUserInfo $rest.Substring(0, $at)
+      $rest = $rest.Substring($at + 1)
     }
+    $slash = $rest.IndexOfAny([char[]]@('/', '?', '#'))
+    if ($slash -ge 0) { $rest = $rest.Substring(0, $slash) }
+    if ($rest.StartsWith('[')) {
+      $close = $rest.IndexOf(']')
+      if ($close -lt 0) { return $null }
+      $proxyHost = $rest.Substring(1, $close - 1)
+      $after = $rest.Substring($close + 1)
+      if ($after -match '^:(\d{1,5})$') { $port = [int]$Matches[1] }
+      elseif ($after) { return $null }
+    } elseif ($rest -match '^([^:]+):(\d{1,5})$') {
+      $proxyHost = $Matches[1]
+      $port = [int]$Matches[2]
+    } elseif ($rest -match '^[^:]+$') {
+      $proxyHost = $rest
+    } else {
+      return $null
+    }
+    if ($port -le 0) {
+      if ($scheme -eq 'https') { $port = 443 } else { $port = 80 }
+    }
+  } elseif ($value -match '^(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+):(\d{1,5}):([^:\s]+):([^:\s]+)$') {
+    $proxyHost = $Matches[1].Trim('[', ']')
+    $port = [int]$Matches[2]
+    $userInfo = ConvertTo-EncodedUserInfo ($Matches[3] + ':' + $Matches[4])
+  } elseif ($value -match '^(\S+)@(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+):(\d{1,5})$') {
+    $userInfo = ConvertTo-EncodedUserInfo $Matches[1]
+    $proxyHost = $Matches[2].Trim('[', ']')
+    $port = [int]$Matches[3]
   } elseif ($value -match '^(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+):(\d{1,5})$') {
     $proxyHost = $Matches[1].Trim('[', ']')
     $port = [int]$Matches[2]
@@ -974,94 +1038,39 @@ function ConvertTo-BypassProxy([string]$Line) {
   }
 
   if (-not $proxyHost -or $port -lt 1 -or $port -gt 65535) { return $null }
-
+  if ($proxyHost -notmatch '^[A-Za-z0-9.\-:]+$') { return $null }
   if ($proxyHost -match '^\d{1,3}(\.\d{1,3}){3}$') {
     foreach ($part in $proxyHost.Split('.')) {
       if ($part -notmatch '^\d{1,3}$' -or [int]$part -gt 255) { return $null }
     }
   }
 
-  return ('http://' + $proxyHost + ':' + $port)
+  $hostOut = if ($proxyHost.Contains(':')) { '[' + $proxyHost + ']' } else { $proxyHost }
+  if ($userInfo) { return ($scheme + '://' + $userInfo + '@' + $hostOut + ':' + $port) }
+  return ($scheme + '://' + $hostOut + ':' + $port)
 }
 
-function Get-BypassProxyCandidates([bool]$Force) {
-  $proxyFile = Join-Path $bypassDataDir 'proxies.txt'
+function Hide-ProxySecret([string]$Proxy) {
+  if (-not $Proxy) { return $Proxy }
+  return ($Proxy -replace '(://[^:/@]+):[^@]*@', '$1:***@')
+}
+
+function Get-CustomProxyCandidates {
+  if (-not (Test-Path -LiteralPath $customProxyFile -PathType Leaf)) { return @() }
   $result = New-Object 'System.Collections.Generic.List[string]'
   $seen = New-Object 'System.Collections.Generic.HashSet[string]'
-
-  if (-not $Force -and (Test-Path -LiteralPath $proxyFile -PathType Leaf)) {
-    try {
-      foreach ($line in (Get-Content -LiteralPath $proxyFile -ErrorAction Stop)) {
-        $proxy = ConvertTo-BypassProxy $line
-        if ($proxy -and $seen.Add($proxy)) { $result.Add($proxy) }
-      }
-    } catch {}
-  }
-
-  if ($result.Count -gt 0) { return $result.ToArray() }
-
-  $oldProgress = $ProgressPreference
-  $ProgressPreference = 'SilentlyContinue'
   try {
-    foreach ($url in $bypassProxySources) {
-      if ($result.Count -ge 400) { break }
-      try {
-        $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 14 -ErrorAction Stop
-        $content = $response.Content
-        if ($content -is [byte[]]) { $content = [Text.Encoding]::UTF8.GetString($content) }
-      } catch {
-        continue
-      }
-
-      foreach ($line in ($content -split '\r?\n')) {
-        if ($result.Count -ge 400) { break }
-        $proxy = ConvertTo-BypassProxy $line
-        if ($proxy -and $seen.Add($proxy)) { $result.Add($proxy) }
-      }
+    foreach ($line in (Get-Content -LiteralPath $customProxyFile -ErrorAction Stop)) {
+      if ($result.Count -ge 100) { break }
+      $proxy = ConvertTo-CustomProxy $line
+      if ($proxy -and $seen.Add($proxy)) { $result.Add($proxy) }
     }
-  } finally {
-    $ProgressPreference = $oldProgress
-  }
-
+  } catch {}
   return $result.ToArray()
 }
 
-function Save-BypassProxies([string[]]$Proxies) {
-  try {
-    if (-not (Test-Path -LiteralPath $bypassDataDir)) {
-      New-Item -ItemType Directory -Force -Path $bypassDataDir | Out-Null
-    }
-    $file = Join-Path $bypassDataDir 'proxies.txt'
-    $temp = $file + '.tmp'
-    [IO.File]::WriteAllLines($temp, [string[]]$Proxies, (New-Object System.Text.UTF8Encoding($false)))
-    Move-Item -LiteralPath $temp -Destination $file -Force
-  } catch {}
-}
-
-function Get-VerifiedBypassProxies([bool]$ForceRefresh = $false) {
-  if (-not (Initialize-BypassVerifier)) { return @() }
-
-  try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
-
-  $startRound = 0
-  if ($ForceRefresh) { $startRound = 1 }
-  for ($round = $startRound; $round -lt 2; $round++) {
-    $candidates = @(Get-BypassProxyCandidates ($round -gt 0))
-    if ($candidates.Count -eq 0) { continue }
-
-    Step ("testing " + $candidates.Count + " free proxies from the reference list (round " + ($round + 1) + ")...")
-    $verified = [PrimeBypass.ProxyVerifier]::Verify([string[]]$candidates, 2, 22, 4000, 60)
-    if ($verified -and $verified.Length -gt 0) {
-      Save-BypassProxies $verified
-      return $verified
-    }
-  }
-
-  return @()
-}
-
-function Read-BypassStartIndex([int]$Count) {
-  $stateFile = Join-Path $bypassDataDir '.bypass-state.json'
+function Read-CustomProxyStartIndex([int]$Count) {
+  $stateFile = Join-Path $bypassDataDir '.custom-proxy-state.json'
   if (Test-Path -LiteralPath $stateFile -PathType Leaf) {
     try {
       $state = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
@@ -1072,12 +1081,12 @@ function Read-BypassStartIndex([int]$Count) {
   return 0
 }
 
-function Write-BypassNextIndex([int]$Index) {
+function Write-CustomProxyNextIndex([int]$Index) {
   try {
     if (-not (Test-Path -LiteralPath $bypassDataDir)) {
       New-Item -ItemType Directory -Force -Path $bypassDataDir | Out-Null
     }
-    $stateFile = Join-Path $bypassDataDir '.bypass-state.json'
+    $stateFile = Join-Path $bypassDataDir '.custom-proxy-state.json'
     $state = @{ index = $Index; updatedAt = (Get-Date).ToUniversalTime().ToString('o') }
     $temp = $stateFile + '.tmp'
     [IO.File]::WriteAllText($temp, (($state | ConvertTo-Json -Depth 4) + [Environment]::NewLine), (New-Object System.Text.UTF8Encoding($false)))
@@ -1085,140 +1094,85 @@ function Write-BypassNextIndex([int]$Index) {
   } catch {}
 }
 
-function Try-BypassFallback {
-  if ($warpCli) {
-    try { $null = ProxyClient @('disconnect') } catch {}
-    $script:useLocalProxy = $false
-  }
+function Try-CustomProxyRoute {
+  $candidates = @(Get-CustomProxyCandidates)
+  $count = $candidates.Count
+  if ($count -eq 0) { return $false }
 
-  Remove-Item Env:HTTP_PROXY -ErrorAction SilentlyContinue
-  Remove-Item Env:HTTPS_PROXY -ErrorAction SilentlyContinue
-  Remove-Item Env:PRIMECODE_PROXY -ErrorAction SilentlyContinue
-  Remove-Item Env:NODE_TLS_REJECT_UNAUTHORIZED -ErrorAction SilentlyContinue
-  Remove-Item Env:ALLOW_INSECURE_TLS -ErrorAction SilentlyContinue
-  $script:proxy = ''
-  $script:proxied = $false
-  $script:tlsBypass = $false
+  $verifierReady = Initialize-BypassVerifier
+  $startIndex = Read-CustomProxyStartIndex $count
+  $attempts = [Math]::Min(5, $count)
+  $sawLimited = $false
+  $sawProbeFailure = $false
 
-  Step 'WARP did not land a working route; trying the opencode-bypass proxy method in PowerShell...'
-  Add-ResetLog ('bypass reference root: ' + $bypassRoot + ' (present=' + (Test-Path -LiteralPath $bypassRoot -PathType Container) + ')')
-  Add-ResetLog ('bypass reference plugin: ' + $bypassPluginJs + ' (present=' + (Test-Path -LiteralPath $bypassPluginJs -PathType Leaf) + ')')
-  Add-ResetLog ('bypass reference panel: ' + $bypassPanelDir + ' (present=' + (Test-Path -LiteralPath $bypassPanelDir -PathType Container) + ')')
+  for ($offset = 0; $offset -lt $attempts; $offset++) {
+    $index = ($startIndex + $offset) % $count
+    $selected = [string]$candidates[$index]
+    $shown = Hide-ProxySecret $selected
+    $hasAuth = $selected -match '://[^/@]+@'
 
-  try {
-    $verified = @(Get-VerifiedBypassProxies)
-  } catch {
-    $script:failure = 'bypass fallback failed: ' + $_.Exception.Message
-    return $false
-  }
-
-  $count = $verified.Count
-  if ($count -eq 0) {
-    $script:failure = 'bypass fallback found no stable free proxies.'
-    return $false
-  }
-
-  $startIndex = Read-BypassStartIndex $count
-  $refreshed = $false
-
-  for ($batch = 0; $batch -lt 2; $batch++) {
-    $probed = 0
-
-    # Like the reference selectLiveProxy(): skip entries that fail a live CONNECT probe.
-    for ($offset = 0; $offset -lt $count -and $probed -lt $maxBypassAttempts; $offset++) {
-      $index = ($startIndex + $offset) % $count
-      $selected = [string]$verified[$index]
-
+    if ($verifierReady -and -not $hasAuth) {
       $live = $false
       for ($check = 1; $check -le 2 -and -not $live; $check++) {
-        $live = [PrimeBypass.ProxyVerifier]::Check($selected, 3500)
+        $live = [PrimeBypass.ProxyVerifier]::Check($selected, 4000)
         if (-not $live -and $check -lt 2) { Start-Sleep -Milliseconds 300 }
       }
       if (-not $live) {
-        Add-ResetLog ('bypass proxy dead on live check, skipping: ' + $selected)
+        Add-ResetLog ('custom proxy dead on live check, skipping: ' + $shown)
         continue
       }
+    }
 
-      $probed++
-      Write-BypassNextIndex (($index + 1) % $count)
+    Write-CustomProxyNextIndex (($index + 1) % $count)
+    $script:proxy = $selected
+    $script:proxied = $true
+    $script:tlsBypass = $false
+    Write-Host ''
 
-      $script:proxy = $selected
-      $script:proxied = $true
-      $script:tlsBypass = $true
-      Write-Host ''
+    Step ('trying your custom proxy ' + ($offset + 1) + ' of ' + $attempts + ' (' + $shown + ')...')
 
-      Step ("trying free proxy " + $probed + " of " + [Math]::Min($maxBypassAttempts, $count) + " (" + $selected + ")...")
-
-      if (-not $probeCli) {
+    if (-not $probeCli) {
+      $trace = Get-Trace @{ UseBasicParsing = $true; Uri = 'https://www.cloudflare.com/cdn-cgi/trace'; TimeoutSec = 10 } $selected
+      if ($trace) {
         $script:failure = $null
         $script:success = $true
-        Ok ('bypass proxy selected: ' + $selected)
+        Ok ('custom proxy selected: ' + $shown)
         return $true
       }
-
-      Step 'confirming the limit is gone with the bypass proxy...'
-      $result = ConfirmUsage
-
-      if ($result -eq $null) {
-        # SSL handshake resets, refused CONNECT tunnels and timeouts come back as null. Retry this
-        # proxy once on a fresh connection, then move on to the next proxy instead of switching
-        # Prime Code to a route that could not answer the usage probe.
-        Add-ResetLog ('bypass proxy probe failed, retrying once: ' + $selected)
-        Step 'proxy connection failed (SSL or reset), retrying this proxy once...'
-        Start-Sleep -Milliseconds 500
-        if ([PrimeBypass.ProxyVerifier]::Check($selected, 3500)) {
-          $result = ConfirmUsage
-        }
-      }
-
-      if ($result -eq $true) {
-        $script:failure = $null
-        $script:success = $true
-        $script:verified = $true
-        Ok ('free usage works again via bypass proxy ' + $selected + '.')
-        return $true
-      }
-
-      if ($result -eq $null) {
-        Add-ResetLog ('bypass proxy failed SSL/usage probe, skipping: ' + $selected)
-        $script:failure = 'no bypass proxy could complete the SSL usage probe.'
-        $script:proxy = ''
-        $script:proxied = $false
-        $script:tlsBypass = $false
-        continue
-      }
-
-      $script:failure = 'the bypass proxy was still limited.'
+      $sawProbeFailure = $true
+      continue
     }
 
-    if ($probed -gt 0 -or $refreshed) { break }
+    Step 'confirming the limit is gone with your custom proxy...'
+    $result = ConfirmUsage
 
-    # The cached list was entirely dead. Pull fresh proxies from the GitHub lists and try once more.
-    $refreshed = $true
-    Step 'cached free proxies are dead; fetching a fresh proxy list from GitHub...'
-    try {
-      $verified = @(Get-VerifiedBypassProxies $true)
-    } catch {
-      $script:failure = 'bypass fallback failed: ' + $_.Exception.Message
-      break
+    if ($result -eq $true) {
+      $script:failure = $null
+      $script:success = $true
+      $script:verified = $true
+      Ok ('free usage works again via your proxy ' + $shown + '.')
+      return $true
     }
-    $count = $verified.Count
-    if ($count -eq 0) {
-      $script:failure = 'bypass fallback found no stable free proxies.'
-      break
-    }
-    $startIndex = Read-BypassStartIndex $count
-  }
 
-  if (-not $script:failure) {
-    $script:failure = 'bypass fallback found no live free proxies.'
+    if ($result -eq $false) {
+      $sawLimited = $true
+      Add-ResetLog ('custom proxy was still limited: ' + $shown)
+    } else {
+      $sawProbeFailure = $true
+      Add-ResetLog ('custom proxy failed SSL/usage probe, skipping: ' + $shown)
+    }
   }
 
   $script:proxy = ''
   $script:proxied = $false
   $script:tlsBypass = $false
+  if ($sawLimited) { $script:failure = 'your saved proxy was still limited.' }
+  elseif ($sawProbeFailure) { $script:failure = 'no saved custom proxy could complete the SSL usage probe.' }
+  else { $script:failure = 'none of your saved custom proxies were reachable.' }
   return $false
 }
+
+
 $failure = $null
 $success = $false
 $verified = $false
@@ -1234,16 +1188,33 @@ try {
     try { $before = TraceIp } catch {}
   }
 
+  # Saved custom proxies are used first and are the only exit tried when the user has saved any;
+  # WARP/Tor stay for the no-saved-proxy case. Each reset rotates to the next saved entry.
+  $customProxies = @(Get-CustomProxyCandidates)
+  if ($customProxies.Count -gt 0) {
+    Step ('checking ' + $customProxies.Count + ' saved custom ' + $(if ($customProxies.Count -eq 1) { 'proxy' } else { 'proxies' }) + ' first...')
+    if (Try-CustomProxyRoute) { $success = $true }
+  }
+
+  if (-not $success -and $customProxies.Count -eq 0) {
+
   $warpCli = FindProxyClient
 
+  # 1) Try Cloudflare WARP first.
   if ($warpCli) {
     $warpFailures = 0
+    $forceWarpNew = $false
 
     for ($attempt = 1; $attempt -le $maxRouteAttempts; $attempt++) {
       Step ("rotating the local proxy route (attempt $attempt of $maxRouteAttempts)...")
 
       try {
-        $after = RotateProxy $before
+        if ($forceWarpNew) {
+          $forceWarpNew = $false
+          $after = Invoke-WarpNewIdentity
+        } else {
+          $after = RotateProxy $before
+        }
       } catch {
         $failure = $_.Exception.Message
         $after = $null
@@ -1253,7 +1224,6 @@ try {
         $failure = 'the local proxy did not come up in time.'
         $warpFailures++
         if ($warpFailures -ge $warpFallbackAfter) {
-          if ((Try-TorFallback) -or (Try-BypassFallback)) { $success = $true }
           break
         }
         continue
@@ -1266,7 +1236,6 @@ try {
         $before = $after
         $warpFailures++
         if ($warpFailures -ge $warpFallbackAfter) {
-          if ((Try-TorFallback) -or (Try-BypassFallback)) { $success = $true }
           break
         }
         continue
@@ -1304,17 +1273,22 @@ try {
       }
 
       $failure = if ($result -eq $null) { 'the usage probe could not verify the new route.' } else { 'the limit was still counted after the proxy route changed.' }
+      if ($result -eq $false) { $forceWarpNew = $true }
       $proxied = $false
       $proxy = $null
       $warpFailures++
       if ($warpFailures -ge $warpFallbackAfter) {
-        if (Try-BypassFallback) { $success = $true }
         break
       }
     }
   } else {
     $failure = 'the local proxy is not installed on this machine.'
-    if ((Try-TorFallback) -or (Try-BypassFallback)) { $success = $true }
+  }
+
+  # 2) Fall back to Tor if WARP did not succeed.
+  if (-not $success) {
+    if (Try-TorFallback) { $success = $true }
+  }
   }
 } catch {
   $failure = $_.Exception.Message
@@ -1356,7 +1330,7 @@ if ($proxied -and $proxy) {
   $env:PRIMECODE_PROXY = $proxy
 
   $env:NO_PROXY = (
-    @($env:NO_PROXY, '127.0.0.1', 'localhost', '::1') |
+    @($env:NO_PROXY, '127.0.0.1', 'localhost', '::1', 'getprimecode.pages.dev', '.getprimecode.pages.dev', '*.getprimecode.pages.dev') |
       Where-Object { $_ } |
       ForEach-Object { $_.Trim() } |
       Where-Object { $_ } |
