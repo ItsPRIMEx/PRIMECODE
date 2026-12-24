@@ -733,6 +733,8 @@ export default {
       return json({ downloads: BASELINE_DOWNLOADS.map(b => ({ ...b, downloads: counts[b.id] ?? b.downloads })) });
     }
 
+const OLD_DESKTOP_VERSIONS = new Set(['2.2.26', '2.2.25', '2.2.24', '2.2.22', '2.2.21', '2.2.20']);
+
     if (pathname.startsWith('/api/downloads/')) {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         return json({ ok: false, error: 'method_not_allowed' }, 405, { Allow: 'GET, HEAD' });
@@ -740,8 +742,18 @@ export default {
       const build = pathname.slice('/api/downloads/'.length);
       const meta = BASELINE_DOWNLOADS.find(b => b.id === build);
       if (!meta) return json({ ok: false, error: 'unknown_build' }, 404);
+      const requestedVersion = url.searchParams.get('version');
+      if (requestedVersion && !OLD_DESKTOP_VERSIONS.has(requestedVersion)) {
+        return json({ ok: false, error: 'unknown_version' }, 404);
+      }
       if (request.method === 'GET') {
         await incrementDownloadCount(env, build);
+      }
+      if (requestedVersion) {
+        return Response.redirect(
+          `https://github.com/ItsPRIMEx/PRIMECODE/releases/download/v${requestedVersion}/Prime-Code-Setup-${requestedVersion}.exe`,
+          302,
+        );
       }
       return Response.redirect('https://github.com/ItsPRIMEx/PRIMECODE/releases/latest/download/Prime-Code-Setup-2.2.27.exe', 302);
     }

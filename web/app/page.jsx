@@ -19,6 +19,14 @@ const RELEASE = {
 };
 const SHA256 = RELEASE.sha256;
 const PUBLISHED = RELEASE.published;
+const OLD_RELEASES = [
+  { version: '2.2.26', size: '248.1 MB', date: 'Dec 23, 2026' },
+  { version: '2.2.25', size: '248.2 MB', date: 'Dec 23, 2026' },
+  { version: '2.2.24', size: '248.2 MB', date: 'Dec 23, 2026' },
+  { version: '2.2.22', size: '248.2 MB', date: 'Dec 22, 2026' },
+  { version: '2.2.21', size: '248.2 MB', date: 'Dec 22, 2026' },
+  { version: '2.2.20', size: '313.1 MB', date: 'Dec 21, 2026' },
+];
 
 const CHANGELOG = [
   {
@@ -270,6 +278,9 @@ function CountUp({ value }) {
 }
 
 export default function Home() {
+  const [oldVersion, setOldVersion] = useState(OLD_RELEASES[0].version);
+  const selectedOld = OLD_RELEASES.find(r => r.version === oldVersion) || OLD_RELEASES[0];
+
   const data = useStats();
   const desktop = data?.downloads?.find(b => b.id === 'desktop');
   const status = data?.status;
@@ -524,6 +535,30 @@ export default function Home() {
                   Download for Windows <span className="arrow">&#8595;</span>
                 </a>
                 <span className="dl-size">{size} &middot; .exe</span>
+              </div>
+              <div className="dl-old">
+                <label htmlFor="old-version-select" className="card-label">
+                  Previous version
+                </label>
+                <select
+                  id="old-version-select"
+                  className="dl-select"
+                  value={oldVersion}
+                  onChange={e => setOldVersion(e.target.value)}
+                >
+                  {OLD_RELEASES.map(r => (
+                    <option key={r.version} value={r.version}>
+                      v{r.version} ({r.date}) &middot; {r.size}
+                    </option>
+                  ))}
+                </select>
+                <a
+                  href={`/api/downloads/desktop?version=${oldVersion}`}
+                  className="btn btn-ghost btn-sm"
+                >
+                  Download v{oldVersion} <span className="arrow">&#8595;</span>
+                </a>
+                <span className="dl-size">{selectedOld.size} &middot; .exe</span>
               </div>
               <div className="dl-hash">
                 <span className="card-label">SHA-256</span>

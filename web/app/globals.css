@@ -649,6 +649,28 @@ code, .mono { font-family: var(--mono); }
   margin-bottom: 22px;
 }
 .dl-size { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.dl-old {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.dl-select {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--body);
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+.dl-select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .dl-hash {
   width: 100%;
   display: flex;
