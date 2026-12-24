@@ -10,16 +10,17 @@ const RELEASES_URL = 'https://github.com/ItsPRIMEx/PRIMECODE/releases';
 const VIRUSTOTAL_URL =
   'https://www.virustotal.com/gui/file/274e3f659e8237bfa1f7f2455d2e8dc67384b69446f9cd21cea6f7c8e57e6fc7';
 const RELEASE = {
-  version: '2.2.27',
+  version: '2.2.28',
   size: '248.1 MB',
-  fileName: 'Prime-Code-Setup-2.2.27.exe',
-  bytes: 260200154,
-  sha256: '0F9EFCD460BFA2D1C437F7493237BBBA5317A57D4E5C1967EE1BBED0E06F6C8A',
+  fileName: 'Prime-Code-Setup-2.2.28.exe',
+  bytes: 260201453,
+  sha256: 'F81815B91B1978640C4BB111111A4E3D03F27008B40DE0EBF89C6B7EC3B928851',
   published: 'December 24, 2026',
 };
 const SHA256 = RELEASE.sha256;
 const PUBLISHED = RELEASE.published;
 const OLD_RELEASES = [
+  { version: '2.2.27', size: '248.1 MB', date: 'Dec 24, 2026' },
   { version: '2.2.26', size: '248.1 MB', date: 'Dec 23, 2026' },
   { version: '2.2.25', size: '248.2 MB', date: 'Dec 23, 2026' },
   { version: '2.2.24', size: '248.2 MB', date: 'Dec 23, 2026' },
@@ -29,6 +30,15 @@ const OLD_RELEASES = [
 ];
 
 const CHANGELOG = [
+  {
+    version: '2.2.28',
+    date: 'December 24, 2026',
+    notes: [
+      'Fixed WARP 26% hang and same-IP loops by falling back to full-tunnel WireGuard in warp-new and escalating when Repair-Warp returns the same exit IP.',
+      'Fixed reset launcher failures on Windows usernames/TEMP paths with special characters (&, !, ^, etc.) by falling back to a safe reset-tmp directory.',
+      'Updated SQLite database lock recovery to also terminate stale opencode-cli-staged.exe processes on startup.',
+    ],
+  },
   {
     version: '2.2.27',
     date: 'December 24, 2026',

@@ -553,10 +553,24 @@ function Invoke-WarpNewIdentity {
   $null = ProxyClient @('registration', 'delete')
   $null = ProxyClient @('registration', 'new')
   PrepareProxy
+  $null = ProxyClient @('tunnel', 'endpoint', 'reset')
   $null = ProxyClient @('connect')
-  if (-not (Wait-WarpConnected 22)) { return $null }
-  $fresh = ProxyTraceInfo 12
-  if ($fresh -and $fresh.Warp -eq 'on') { return $fresh.Ip }
+  if (Wait-WarpConnected 16) {
+    $fresh = if ($script:useLocalProxy) { ProxyTraceInfo 10 } else { Get-TraceInfo @{ UseBasicParsing = $true; Uri = 'https://www.cloudflare.com/cdn-cgi/trace'; TimeoutSec = 10 } }
+    if ($fresh -and ($fresh.Warp -in @('on', 'plus')) -and $fresh.Ip) { return $fresh.Ip }
+  }
+
+  # If MASQUE proxy mode stalled even after a fresh registration, fall back to WireGuard mode.
+  Step 'MASQUE stalled after renewal; switching to WireGuard tunnel...'
+  $script:useLocalProxy = $false
+  $null = ProxyClient @('disconnect')
+  $null = ProxyClient @('mode', 'warp')
+  $null = ProxyClient @('tunnel', 'protocol', 'set', 'WireGuard')
+  $null = ProxyClient @('tunnel', 'endpoint', 'reset')
+  $null = ProxyClient @('connect')
+  if (-not (Wait-WarpConnected 16)) { return $null }
+  $direct = Get-TraceInfo @{ UseBasicParsing = $true; Uri = 'https://www.cloudflare.com/cdn-cgi/trace'; TimeoutSec = 10 }
+  if ($direct -and ($direct.Warp -in @('on', 'plus')) -and $direct.Ip) { return $direct.Ip }
   return $null
 }
 
@@ -570,7 +584,13 @@ function RotateProxy([string]$away) {
     Step 'tunnel is stuck (Connecting... 26%); repairing WARP...'
     if (-not (Repair-Warp)) { return (Invoke-WarpNewIdentity) }
     $repairedInfo = if ($script:useLocalProxy) { ProxyTraceInfo 10 } else { Get-TraceInfo @{ UseBasicParsing = $true; Uri = 'https://www.cloudflare.com/cdn-cgi/trace'; TimeoutSec = 10 } }
-    if ($repairedInfo -and ($repairedInfo.Warp -in @('on', 'plus')) -and $repairedInfo.Ip) { return $repairedInfo.Ip }
+    if ($repairedInfo -and ($repairedInfo.Warp -in @('on', 'plus')) -and $repairedInfo.Ip) {
+      if ($away -and $repairedInfo.Ip -eq $away) {
+        $freshIp = Invoke-WarpNewIdentity
+        if ($freshIp) { return $freshIp }
+      }
+      return $repairedInfo.Ip
+    }
     return (WaitProxy $away 10)
   }
 
@@ -1294,70 +1314,6 @@ try {
   $failure = $_.Exception.Message
 }
 
-# A reset that could not find a usable address must not read as a success: the app stays open, and
-# the marker holds off the next automatic reset so it cannot spin in a loop.
-if ($probeCli) {
-  $markerDirectory = Join-Path $stateRoot 'opencode'
-  New-Item -ItemType Directory -Force -Path $markerDirectory | Out-Null
-
-  if ($success) {
-    Remove-Item -LiteralPath $resetMarker -Force -ErrorAction SilentlyContinue
-  } else {
-    $milliseconds = [int64]((Get-Date).ToUniversalTime() - [datetime]'1970-01-01T00:00:00Z').TotalMilliseconds
-    Set-Content -LiteralPath $resetMarker -Value ([string]$milliseconds) -NoNewline -Force
-    Write-Host ''
-
-    if ($failure) { Bad $failure }
-
-    Write-Host ' The limit could not be reset. Prime Code stays open; the next automatic reset waits' -ForegroundColor DarkGray
-    Write-Host ' before trying again.' -ForegroundColor DarkGray
-  }
-}
-
-if ($success -and $failure) { Bad $failure }
-
-if ($success) {
-  Ok 'done. back to vibecoding.'
-}
-
-Write-Host ''
-
-if ($proxied -and $proxy) {
-  Step 'pointing Prime Code at the fresh route...'
-
-  $env:HTTPS_PROXY = $proxy
-  $env:HTTP_PROXY = $proxy
-  $env:PRIMECODE_PROXY = $proxy
-
-  $env:NO_PROXY = (
-    @($env:NO_PROXY, '127.0.0.1', 'localhost', '::1', 'getprimecode.pages.dev', '.getprimecode.pages.dev', '*.getprimecode.pages.dev') |
-      Where-Object { $_ } |
-      ForEach-Object { $_.Trim() } |
-      Where-Object { $_ } |
-      Select-Object -Unique
-  ) -join ','
-
-  if ($tlsBypass) {
-    $env:NODE_TLS_REJECT_UNAUTHORIZED = '0'
-    $env:ALLOW_INSECURE_TLS = '1'
-  } else {
-    Remove-Item Env:NODE_TLS_REJECT_UNAUTHORIZED -ErrorAction SilentlyContinue
-    Remove-Item Env:ALLOW_INSECURE_TLS -ErrorAction SilentlyContinue
-  }
-
-  SyncServiceProxy $proxy ([bool]$tlsBypass)
-} else {
-  Remove-Item Env:HTTPS_PROXY -ErrorAction SilentlyContinue
-  Remove-Item Env:HTTP_PROXY -ErrorAction SilentlyContinue
-  Remove-Item Env:PRIMECODE_PROXY -ErrorAction SilentlyContinue
-  Remove-Item Env:NODE_TLS_REJECT_UNAUTHORIZED -ErrorAction SilentlyContinue
-  Remove-Item Env:ALLOW_INSECURE_TLS -ErrorAction SilentlyContinue
-  SyncServiceProxy '' $false
-}
-
-if ($proxied -and -not $automatic) {
-  Write-Host ' (the local proxy stays connected; the next reset picks a fresh route.)' -ForegroundColor DarkGray
-}
 
 Write-Host ''
 $uiFailed = [bool]($failure -or ($probeCli -and -not $success))

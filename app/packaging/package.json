@@ -1,7 +1,7 @@
 {
   "name": "@opencode/desktop",
   "private": true,
-  "version": "2.2.27",
+  "version": "2.2.28",
   "type": "module",
   "main": "./out/main/cloudflare-client.js",
   "description": "Prime Code desktop client",
