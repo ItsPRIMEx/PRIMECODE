@@ -5,7 +5,7 @@ const CORS = {
 };
 
 const BASELINE_DOWNLOADS = [
-  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.28.exe', size: '248.1 MB', bytes: 260201453, version: '2.2.28', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
+  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.29.exe', size: '248.1 MB', bytes: 260200425, version: '2.2.29', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
 ];
 
 const AUTH_LOG_CHANNEL_ID = '1583811956278693899';
@@ -733,7 +733,7 @@ export default {
       return json({ downloads: BASELINE_DOWNLOADS.map(b => ({ ...b, downloads: counts[b.id] ?? b.downloads })) });
     }
 
-const OLD_DESKTOP_VERSIONS = new Set(['2.2.27', '2.2.26', '2.2.25', '2.2.24', '2.2.22', '2.2.21', '2.2.20']);
+const OLD_DESKTOP_VERSIONS = new Set(['2.2.28', '2.2.27', '2.2.26', '2.2.25', '2.2.24', '2.2.22', '2.2.21', '2.2.20']);
 
     if (pathname.startsWith('/api/downloads/')) {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -755,7 +755,7 @@ const OLD_DESKTOP_VERSIONS = new Set(['2.2.27', '2.2.26', '2.2.25', '2.2.24', '2
           302,
         );
       }
-      return Response.redirect('https://github.com/ItsPRIMEx/PRIMECODE/releases/latest/download/Prime-Code-Setup-2.2.28.exe', 302);
+      return Response.redirect('https://github.com/ItsPRIMEx/PRIMECODE/releases/latest/download/Prime-Code-Setup-2.2.29.exe', 302);
     }
 
     if (pathname === '/api/auth/discord' && request.method === 'GET') {

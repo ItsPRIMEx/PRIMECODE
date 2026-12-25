@@ -311,7 +311,13 @@ function FindProxyClient {
 
 # Exit codes are unreliable here and every answer is text, so the caller reads the text instead.
 function ProxyClient($arguments) {
-  return ((& $warpCli $arguments 2>&1 | Out-String).Trim())
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    return ((& $warpCli $arguments 2>&1 | Out-String).Trim())
+  } finally {
+    $ErrorActionPreference = $prev
+  }
 }
 
 function ProxyTraceInfo([int]$seconds) {
@@ -1121,7 +1127,7 @@ function Try-CustomProxyRoute {
 
   $verifierReady = Initialize-BypassVerifier
   $startIndex = Read-CustomProxyStartIndex $count
-  $attempts = [Math]::Min(5, $count)
+  $attempts = $count
   $sawLimited = $false
   $sawProbeFailure = $false
 
@@ -1207,16 +1213,6 @@ try {
   if (-not $before) {
     try { $before = TraceIp } catch {}
   }
-
-  # Saved custom proxies are used first and are the only exit tried when the user has saved any;
-  # WARP/Tor stay for the no-saved-proxy case. Each reset rotates to the next saved entry.
-  $customProxies = @(Get-CustomProxyCandidates)
-  if ($customProxies.Count -gt 0) {
-    Step ('checking ' + $customProxies.Count + ' saved custom ' + $(if ($customProxies.Count -eq 1) { 'proxy' } else { 'proxies' }) + ' first...')
-    if (Try-CustomProxyRoute) { $success = $true }
-  }
-
-  if (-not $success -and $customProxies.Count -eq 0) {
 
   $warpCli = FindProxyClient
 
@@ -1305,15 +1301,27 @@ try {
     $failure = 'the local proxy is not installed on this machine.'
   }
 
-  # 2) Fall back to Tor if WARP did not succeed.
+  # 2) Fall back to saved custom proxies if WARP did not succeed.
+  if (-not $success) {
+    $customProxies = @(Get-CustomProxyCandidates)
+    if ($customProxies.Count -gt 0) {
+      Step ('checking ' + $customProxies.Count + ' saved custom ' + $(if ($customProxies.Count -eq 1) { 'proxy' } else { 'proxies' }) + '...')
+      if (Try-CustomProxyRoute) { $success = $true }
+    }
+  }
+
+  # 3) Fall back to Tor if WARP and saved custom proxies did not succeed.
   if (-not $success) {
     if (Try-TorFallback) { $success = $true }
-  }
   }
 } catch {
   $failure = $_.Exception.Message
 }
 
+if (-not $success -and $failure) {
+  Write-Host ''
+  Bad $failure
+}
 
 Write-Host ''
 $uiFailed = [bool]($failure -or ($probeCli -and -not $success))
