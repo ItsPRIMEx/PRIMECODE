@@ -10,16 +10,17 @@ const RELEASES_URL = 'https://github.com/ItsPRIMEx/PRIMECODE/releases';
 const VIRUSTOTAL_URL =
   'https://www.virustotal.com/gui/file/274e3f659e8237bfa1f7f2455d2e8dc67384b69446f9cd21cea6f7c8e57e6fc7';
 const RELEASE = {
-  version: '2.2.28',
+  version: '2.2.29',
   size: '248.1 MB',
-  fileName: 'Prime-Code-Setup-2.2.28.exe',
-  bytes: 260201453,
-  sha256: 'F81815B91B1978640C4BB111111A4E3D03F27008B40DE0EBF89C6B7EC3B928851',
-  published: 'December 24, 2026',
+  fileName: 'Prime-Code-Setup-2.2.29.exe',
+  bytes: 260200425,
+  sha256: '086E039CD59360F44B768D6566596CE578E550588D42C7D0CA869B78E6692FB3',
+  published: 'December 25, 2026',
 };
 const SHA256 = RELEASE.sha256;
 const PUBLISHED = RELEASE.published;
 const OLD_RELEASES = [
+  { version: '2.2.28', size: '248.1 MB', date: 'Dec 24, 2026' },
   { version: '2.2.27', size: '248.1 MB', date: 'Dec 24, 2026' },
   { version: '2.2.26', size: '248.1 MB', date: 'Dec 23, 2026' },
   { version: '2.2.25', size: '248.2 MB', date: 'Dec 23, 2026' },
@@ -30,6 +31,14 @@ const OLD_RELEASES = [
 ];
 
 const CHANGELOG = [
+  {
+    version: '2.2.29',
+    date: 'December 25, 2026',
+    notes: [
+      'Prioritized Cloudflare WARP first in usage resets, followed by all saved custom proxies and Tor fallback.',
+      'Fixed ProxyClient() aborting on warp-cli.exe stderr output (such as under Cloudflare One Client) and restored printing the exact failure reason before RESET INCOMPLETE.',
+    ],
+  },
   {
     version: '2.2.28',
     date: 'December 24, 2026',
