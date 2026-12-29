@@ -13,8 +13,8 @@ const RELEASE = {
   version: '2.2.30',
   size: '270.3 MB',
   fileName: 'Prime-Code-Setup-2.2.30.exe',
-  bytes: 283426791,
-  sha256: 'C7E6E47FDDA7B5E53C987A288FAC524CEFF66224491B69367D3B31AE64604D7F',
+  bytes: 283423981,
+  sha256: '7F8CAF2F55F5C60ED6E51D0071B7791F0DDD0FE465D7771283C349BAC1C664A8',
   published: 'December 29, 2026',
   publishedAt: '2026-12-29T12:00:00Z',
 };
@@ -47,7 +47,7 @@ const CHANGELOG = [
       'Bundled Tor, Lantern and Psiphon runtimes inside the installer; WARP, Windscribe and Mullvad auto-install with winget when missing.',
       'Reset now uses the bypass engine rotation in every mode and clears stale routes on failure.',
       'Installer creates missing local server data folders so the app starts clean on new profiles.',
-      'Server boosters get new releases 48 hours before everyone else.',
+      'Server boosters get new releases 48 hours before everyone else.','Bottom pills bar now stays hidden; click the titlebar reset control to open the dashboard.',
     ],
   },
   {

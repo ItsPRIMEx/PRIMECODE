@@ -5,7 +5,7 @@
 };
 
 const BASELINE_DOWNLOADS = [
-  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.30.exe', size: '270.3 MB', bytes: 283426791, version: '2.2.30', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
+  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.30.exe', size: '270.3 MB', bytes: 283423981, version: '2.2.30', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
 ];
 
 // Server-booster early access. Members with BOOSTER_ROLE_ID get the new build

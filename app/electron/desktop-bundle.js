@@ -268,7 +268,7 @@ var __pcBp = (function(){
   }
   function defaultCfg(){
     return {
-      mode: 'AUTO', autoRotate: true, compact: false, hideBar: false, proxyIndex: 0, usedIps: [],
+      mode: 'AUTO', autoRotate: true, compact: false, hideBar: true, proxyIndex: 0, usedIps: [],
       urnetwork: { jwt: '', seedphrase: '', proxy: '', client: '' },
       autoJb: { enabled: false, active: 'default', presets: {} },
       lastIp: '', lastWarp: '', status: 'idle', detail: '', routeLabel: '', proxyCache: { at: 0, list: [] }
@@ -281,6 +281,7 @@ var __pcBp = (function(){
       if (raw[k] !== undefined && raw[k] !== null) out[k] = raw[k];
     }
     if (!Array.isArray(out.usedIps)) out.usedIps = [];
+    out.hideBar = true; // bottom pills bar stays hidden; titlebar reset opens the dashboard
     if (LABELS[out.mode] === undefined) out.mode = 'AUTO';
     if (typeof out.autoRotate !== 'boolean') out.autoRotate = true;
     if (raw.urnetwork && typeof raw.urnetwork === 'object') out.urnetwork = Object.assign(out.urnetwork, raw.urnetwork);
