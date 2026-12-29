@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -21,7 +21,7 @@ const RELEASE = {
 const SHA256 = RELEASE.sha256;
 const PUBLISHED = RELEASE.published;
 // Server boosters get a new release first; everyone else gets it after this window.
-const EARLY_ACCESS_HOURS = 24;
+const EARLY_ACCESS_HOURS = 48;
 const EARLY_UNTIL = new Date(Date.parse(RELEASE.publishedAt) + EARLY_ACCESS_HOURS * 3600 * 1000);
 const EARLY_UNTIL_LABEL = EARLY_UNTIL.toLocaleDateString('en-US', {
   month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
@@ -47,7 +47,7 @@ const CHANGELOG = [
       'Bundled Tor, Lantern and Psiphon runtimes inside the installer; WARP, Windscribe and Mullvad auto-install with winget when missing.',
       'Reset now uses the bypass engine rotation in every mode and clears stale routes on failure.',
       'Installer creates missing local server data folders so the app starts clean on new profiles.',
-      'Server boosters get new releases 24 hours before everyone else.',
+      'Server boosters get new releases 48 hours before everyone else.',
     ],
   },
   {

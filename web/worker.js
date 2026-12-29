@@ -1,4 +1,4 @@
-const CORS = {
+﻿const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
@@ -15,12 +15,12 @@ const BOOSTER_ROLE_ID = '1585580931400466432';
 const LATEST_VERSION = '2.2.30';
 const PREVIOUS_VERSION = '2.2.29';
 const EARLY_ACCESS_START = '2026-12-29T12:00:00Z';
-const EARLY_ACCESS_HOURS = 24;
+const EARLY_ACCESS_HOURS = 48;
 
 function earlyAccessWindow(env) {
   const start = Date.parse(env.EARLY_ACCESS_START || EARLY_ACCESS_START);
   const hours = Number(env.EARLY_ACCESS_HOURS || EARLY_ACCESS_HOURS);
-  const until = start + (hours > 0 ? hours : 24) * 3600 * 1000;
+  const until = start + (hours > 0 ? hours : 48) * 3600 * 1000;
   return { start, until, active: Date.now() < until };
 }
 
@@ -479,7 +479,7 @@ async function notifyAuthorization(env, discordId) {
     `**Username:** ${codeSpan(`@${user.username || 'unknown'}`)}`,
   ];
   if (user.global_name) lines.push(`**Display Name:** ${codeSpan(user.global_name)}`);
-  lines.push('**Access:** Verified member · Lifetime');
+  lines.push('**Access:** Verified member Â· Lifetime');
 
   const section = {
     type: 9,
