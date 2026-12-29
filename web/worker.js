@@ -5,8 +5,41 @@ const CORS = {
 };
 
 const BASELINE_DOWNLOADS = [
-  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.29.exe', size: '248.1 MB', bytes: 260200425, version: '2.2.29', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
+  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.30.exe', size: '270.3 MB', bytes: 283426791, version: '2.2.30', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
 ];
+
+// Server-booster early access. Members with BOOSTER_ROLE_ID get the new build
+// right away; everyone else keeps getting the previous build until
+// EARLY_ACCESS_START + EARLY_ACCESS_HOURS. Override with worker vars/secrets.
+const BOOSTER_ROLE_ID = '1585580931400466432';
+const LATEST_VERSION = '2.2.30';
+const PREVIOUS_VERSION = '2.2.29';
+const EARLY_ACCESS_START = '2026-12-29T12:00:00Z';
+const EARLY_ACCESS_HOURS = 24;
+
+function earlyAccessWindow(env) {
+  const start = Date.parse(env.EARLY_ACCESS_START || EARLY_ACCESS_START);
+  const hours = Number(env.EARLY_ACCESS_HOURS || EARLY_ACCESS_HOURS);
+  const until = start + (hours > 0 ? hours : 24) * 3600 * 1000;
+  return { start, until, active: Date.now() < until };
+}
+
+function releaseDownloadUrl(version) {
+  return `https://github.com/ItsPRIMEx/PRIMECODE/releases/download/v${version}/Prime-Code-Setup-${version}.exe`;
+}
+
+async function isServerBooster(request, env) {
+  try {
+    const cookies = parseCookies(request);
+    const identity = cookies.pc_discord ? await readSessionCookieValue(env, cookies.pc_discord) : null;
+    if (!identity?.discordId) return false;
+    const res = await checkDiscordMember(env, identity.discordId);
+    if (!res.ok) return false;
+    return Array.isArray(res.member?.roles) && res.member.roles.includes(BOOSTER_ROLE_ID);
+  } catch {
+    return false;
+  }
+}
 
 const AUTH_LOG_CHANNEL_ID = '1583811956278693899';
 
@@ -730,10 +763,22 @@ export default {
 
     if (pathname === '/api/downloads') {
       const counts = await getDownloadCounts(env);
-      return json({ downloads: BASELINE_DOWNLOADS.map(b => ({ ...b, downloads: counts[b.id] ?? b.downloads })) });
+      const early = earlyAccessWindow(env);
+      const booster = early.active ? await isServerBooster(request, env) : false;
+      return json({
+        downloads: BASELINE_DOWNLOADS.map(b => ({ ...b, downloads: counts[b.id] ?? b.downloads })),
+        earlyAccess: {
+          active: early.active,
+          until: new Date(early.until).toISOString(),
+          boosterRoleId: BOOSTER_ROLE_ID,
+          latestVersion: LATEST_VERSION,
+          previousVersion: PREVIOUS_VERSION,
+          availableVersion: early.active && !booster ? PREVIOUS_VERSION : LATEST_VERSION,
+        },
+      });
     }
 
-const OLD_DESKTOP_VERSIONS = new Set(['2.2.28', '2.2.27', '2.2.26', '2.2.25', '2.2.24', '2.2.22', '2.2.21', '2.2.20']);
+const OLD_DESKTOP_VERSIONS = new Set(['2.2.29', '2.2.28', '2.2.27', '2.2.26', '2.2.25', '2.2.24', '2.2.22', '2.2.21', '2.2.20']);
 
     if (pathname.startsWith('/api/downloads/')) {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -750,12 +795,13 @@ const OLD_DESKTOP_VERSIONS = new Set(['2.2.28', '2.2.27', '2.2.26', '2.2.25', '2
         await incrementDownloadCount(env, build);
       }
       if (requestedVersion) {
-        return Response.redirect(
-          `https://github.com/ItsPRIMEx/PRIMECODE/releases/download/v${requestedVersion}/Prime-Code-Setup-${requestedVersion}.exe`,
-          302,
-        );
+        return Response.redirect(releaseDownloadUrl(requestedVersion), 302);
       }
-      return Response.redirect('https://github.com/ItsPRIMEx/PRIMECODE/releases/latest/download/Prime-Code-Setup-2.2.29.exe', 302);
+      // Booster early access: latest build only for boosters during the window.
+      const early = earlyAccessWindow(env);
+      let version = LATEST_VERSION;
+      if (early.active && !(await isServerBooster(request, env))) version = PREVIOUS_VERSION;
+      return Response.redirect(releaseDownloadUrl(version), 302);
     }
 
     if (pathname === '/api/auth/discord' && request.method === 'GET') {

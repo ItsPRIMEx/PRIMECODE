@@ -10,16 +10,24 @@ const RELEASES_URL = 'https://github.com/ItsPRIMEx/PRIMECODE/releases';
 const VIRUSTOTAL_URL =
   'https://www.virustotal.com/gui/file/274e3f659e8237bfa1f7f2455d2e8dc67384b69446f9cd21cea6f7c8e57e6fc7';
 const RELEASE = {
-  version: '2.2.29',
-  size: '248.1 MB',
-  fileName: 'Prime-Code-Setup-2.2.29.exe',
-  bytes: 260200425,
-  sha256: '086E039CD59360F44B768D6566596CE578E550588D42C7D0CA869B78E6692FB3',
-  published: 'December 25, 2026',
+  version: '2.2.30',
+  size: '270.3 MB',
+  fileName: 'Prime-Code-Setup-2.2.30.exe',
+  bytes: 283426791,
+  sha256: 'C7E6E47FDDA7B5E53C987A288FAC524CEFF66224491B69367D3B31AE64604D7F',
+  published: 'December 29, 2026',
+  publishedAt: '2026-12-29T12:00:00Z',
 };
 const SHA256 = RELEASE.sha256;
 const PUBLISHED = RELEASE.published;
+// Server boosters get a new release first; everyone else gets it after this window.
+const EARLY_ACCESS_HOURS = 24;
+const EARLY_UNTIL = new Date(Date.parse(RELEASE.publishedAt) + EARLY_ACCESS_HOURS * 3600 * 1000);
+const EARLY_UNTIL_LABEL = EARLY_UNTIL.toLocaleDateString('en-US', {
+  month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+});
 const OLD_RELEASES = [
+  { version: '2.2.29', size: '248.1 MB', date: 'Dec 25, 2026' },
   { version: '2.2.28', size: '248.1 MB', date: 'Dec 24, 2026' },
   { version: '2.2.27', size: '248.1 MB', date: 'Dec 24, 2026' },
   { version: '2.2.26', size: '248.1 MB', date: 'Dec 23, 2026' },
@@ -31,6 +39,17 @@ const OLD_RELEASES = [
 ];
 
 const CHANGELOG = [
+  {
+    version: '2.2.30',
+    date: 'December 29, 2026',
+    notes: [
+      'Removed Auto JB and SOCKS5 mode; Proxy mode now uses only your saved proxies.',
+      'Bundled Tor, Lantern and Psiphon runtimes inside the installer; WARP, Windscribe and Mullvad auto-install with winget when missing.',
+      'Reset now uses the bypass engine rotation in every mode and clears stale routes on failure.',
+      'Installer creates missing local server data folders so the app starts clean on new profiles.',
+      'Server boosters get new releases 24 hours before everyone else.',
+    ],
+  },
   {
     version: '2.2.29',
     date: 'December 25, 2026',
@@ -299,6 +318,8 @@ function CountUp({ value }) {
 export default function Home() {
   const [oldVersion, setOldVersion] = useState(OLD_RELEASES[0].version);
   const selectedOld = OLD_RELEASES.find(r => r.version === oldVersion) || OLD_RELEASES[0];
+  const [earlyActive, setEarlyActive] = useState(false);
+  useEffect(() => { setEarlyActive(Date.now() < EARLY_UNTIL.getTime()); }, []);
 
   const data = useStats();
   const desktop = data?.downloads?.find(b => b.id === 'desktop');
@@ -549,6 +570,11 @@ export default function Home() {
                 One installer for everyone. After it installs, open Prime Code and sign in with
                 Discord once to verify your membership in the JACK AI server.
               </p>
+              {earlyActive && (
+                <p className="dl-early">
+                  <strong>Server boosters get v{version} early.</strong> Everyone else gets it on {EARLY_UNTIL_LABEL}. Sign in with Discord and boost the server to unlock it now.
+                </p>
+              )}
               <div className="dl-actions">
                 <a href="/api/downloads/desktop" className="btn btn-primary btn-lg">
                   Download for Windows <span className="arrow">&#8595;</span>

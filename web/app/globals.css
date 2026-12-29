@@ -641,6 +641,18 @@ code, .mono { font-family: var(--mono); }
   max-width: 520px;
   margin-bottom: 22px;
 }
+.dl-early {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text, #e5e7eb);
+  max-width: 520px;
+  margin: -10px 0 22px;
+  padding: 10px 14px;
+  border: 1px solid rgba(94, 234, 212, 0.35);
+  border-radius: 10px;
+  background: rgba(94, 234, 212, 0.08);
+}
+.dl-early strong { color: #5eead4; }
 .dl-actions {
   display: flex;
   align-items: center;
