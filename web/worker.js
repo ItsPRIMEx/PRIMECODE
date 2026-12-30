@@ -5,7 +5,7 @@
 };
 
 const BASELINE_DOWNLOADS = [
-  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.30.exe', size: '270.3 MB', bytes: 283423981, version: '2.2.30', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
+  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.30.exe', size: '270.3 MB', bytes: 283425571, version: '2.2.30', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
 ];
 
 // Server-booster early access. Members with BOOSTER_ROLE_ID get the new build
@@ -14,6 +14,10 @@ const BASELINE_DOWNLOADS = [
 const BOOSTER_ROLE_ID = '1585580931400466432';
 const LATEST_VERSION = '2.2.30';
 const PREVIOUS_VERSION = '2.2.29';
+const PREVIOUS_DOWNLOAD = {
+  fileName: 'Prime-Code-Setup-2.2.29.exe', size: '248.1 MB', bytes: 260200425,
+  version: '2.2.29', platform: 'Windows', label: 'Desktop', description: 'Desktop client',
+};
 const EARLY_ACCESS_START = '2026-12-29T12:00:00Z';
 const EARLY_ACCESS_HOURS = 48;
 
@@ -39,6 +43,26 @@ async function isServerBooster(request, env) {
   } catch {
     return false;
   }
+}
+
+function earlyAccessInfo(early, booster) {
+  return {
+    active: early.active,
+    until: new Date(early.until).toISOString(),
+    boosterRoleId: BOOSTER_ROLE_ID,
+    latestVersion: LATEST_VERSION,
+    previousVersion: PREVIOUS_VERSION,
+    availableVersion: early.active && !booster ? PREVIOUS_VERSION : LATEST_VERSION,
+  };
+}
+
+const NO_STORE_PRIVATE = { 'Cache-Control': 'no-store, private', Vary: 'Cookie' };
+
+function redirectNoStore(location) {
+  return new Response(null, {
+    status: 302,
+    headers: { Location: location, ...NO_STORE_PRIVATE },
+  });
 }
 
 const AUTH_LOG_CHANNEL_ID = '1583811956278693899';
@@ -717,7 +741,14 @@ export default {
 
     if (pathname === '/api/stats') {
       const counts = await getDownloadCounts(env);
-      const downloads = BASELINE_DOWNLOADS.map(b => ({ ...b, downloads: counts[b.id] ?? b.downloads }));
+      const early = earlyAccessWindow(env);
+      const booster = early.active ? await isServerBooster(request, env) : false;
+      const gated = early.active && !booster;
+      const downloads = BASELINE_DOWNLOADS.map(b => ({
+        ...b,
+        ...(gated && b.id === 'desktop' ? PREVIOUS_DOWNLOAD : {}),
+        downloads: counts[b.id] ?? b.downloads,
+      }));
       const appUsers = (await kvGet(env, 'stats:users')) || [];
 
       const now = Date.now();
@@ -747,7 +778,8 @@ export default {
           onlineMembers: guildCache?.onlineMembers ?? null,
         },
         downloads,
-      });
+        earlyAccess: earlyAccessInfo(early, booster),
+      }, 200, NO_STORE_PRIVATE);
     }
 
     if (pathname === '/api/users' && request.method === 'GET') {
@@ -767,15 +799,8 @@ export default {
       const booster = early.active ? await isServerBooster(request, env) : false;
       return json({
         downloads: BASELINE_DOWNLOADS.map(b => ({ ...b, downloads: counts[b.id] ?? b.downloads })),
-        earlyAccess: {
-          active: early.active,
-          until: new Date(early.until).toISOString(),
-          boosterRoleId: BOOSTER_ROLE_ID,
-          latestVersion: LATEST_VERSION,
-          previousVersion: PREVIOUS_VERSION,
-          availableVersion: early.active && !booster ? PREVIOUS_VERSION : LATEST_VERSION,
-        },
-      });
+        earlyAccess: earlyAccessInfo(early, booster),
+      }, 200, NO_STORE_PRIVATE);
     }
 
 const OLD_DESKTOP_VERSIONS = new Set(['2.2.29', '2.2.28', '2.2.27', '2.2.26', '2.2.25', '2.2.24', '2.2.22', '2.2.21', '2.2.20']);
@@ -795,13 +820,13 @@ const OLD_DESKTOP_VERSIONS = new Set(['2.2.29', '2.2.28', '2.2.27', '2.2.26', '2
         await incrementDownloadCount(env, build);
       }
       if (requestedVersion) {
-        return Response.redirect(releaseDownloadUrl(requestedVersion), 302);
+        return redirectNoStore(releaseDownloadUrl(requestedVersion));
       }
       // Booster early access: latest build only for boosters during the window.
       const early = earlyAccessWindow(env);
       let version = LATEST_VERSION;
       if (early.active && !(await isServerBooster(request, env))) version = PREVIOUS_VERSION;
-      return Response.redirect(releaseDownloadUrl(version), 302);
+      return redirectNoStore(releaseDownloadUrl(version));
     }
 
     if (pathname === '/api/auth/discord' && request.method === 'GET') {

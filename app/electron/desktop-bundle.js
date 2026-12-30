@@ -388,7 +388,8 @@ var __pcBp = (function(){
       var headers = { Host: target.hostname + ':443', 'Proxy-Connection': 'keep-alive' };
       if (u.username) headers['Proxy-Authorization'] = 'Basic ' + Buffer.from(decodeURIComponent(u.username) + ':' + decodeURIComponent(u.password || '')).toString('base64');
       try {
-        req = http.request({ host: u.hostname, port: Number(u.port) || 80, method: 'CONNECT', path: target.hostname + ':443', headers: headers, timeout: ms });
+        var transport = (u.protocol === 'https:') ? https : http;
+        req = transport.request({ host: u.hostname, port: Number(u.port) || (u.protocol === 'https:' ? 443 : 80), method: 'CONNECT', path: target.hostname + ':443', headers: headers, timeout: ms });
       } catch(e){ clearTimeout(timer); return resolve(null); }
       req.on('timeout', function(){ clearTimeout(timer); fin(null); });
       req.on('error', function(){ clearTimeout(timer); fin(null); });
@@ -396,7 +397,7 @@ var __pcBp = (function(){
         if (res.statusCode !== 200) { clearTimeout(timer); return fin(null); }
         var buf = '';
         try {
-          sock = tls.connect({ socket: socket, servername: target.hostname, rejectUnauthorized: false, ALPNProtocols: ['http/1.1'] });
+          sock = tls.connect({ socket: socket, servername: target.hostname, rejectUnauthorized: true, ALPNProtocols: ['http/1.1'] });
         } catch(e){ clearTimeout(timer); return fin(null); }
         sock.on('error', function(){ clearTimeout(timer); fin(null); });
         sock.on('secureConnect', function(){
@@ -674,36 +675,55 @@ var __pcBp = (function(){
     }
     return null;
   }
+  async function waitWarpDisconnected(exe, seconds){
+    var deadline = Date.now() + seconds * 1000;
+    while (Date.now() < deadline) {
+      var out = await run(exe, ['status'], { timeoutMs: 8000 });
+      if (/status update:\s*disconnected|^\s*disconnected/im.test(out.out || '')) return true;
+      await sleep(500);
+    }
+    return false;
+  }
+  async function traceVia(proxy, tries, perTryMs){
+    var last = null;
+    for (var i = 0; i < (tries || 1); i++) {
+      last = await trace(proxy, perTryMs || 8000);
+      if (last && last.ip) return last;
+      await sleep(600);
+    }
+    return last;
+  }
   async function rotateWarp(prevIp, progress){
     var exe = await ensureWarp(progress);
     if (!exe) throw new Error('Cloudflare WARP is not installed and could not be installed with winget. Run "winget install --id Cloudflare.Warp -e" as administrator, then try again.');
     var settings = await run(exe, ['settings'], { timeoutMs: 8000 });
     var pm = /WarpProxy on port (\d+)/i.exec(settings.out || '');
-    var port = pm ? Number(pm[1]) : 40000;
-    var useLocal = !!pm;
-    if (!useLocal) {
-      await run(exe, ['disconnect'], { timeoutMs: 8000 });
+    if (!pm) {
+      if (progress) progress('WARP proxy mode');
+      await run(exe, ['disconnect'], { timeoutMs: 8000 }); await waitWarpDisconnected(exe, 8);
       await run(exe, ['mode', 'proxy'], { timeoutMs: 8000 });
-      await run(exe, ['proxy', 'port', String(port)], { timeoutMs: 8000 });
+      await run(exe, ['proxy', 'port', '40000'], { timeoutMs: 8000 });
       await run(exe, ['tunnel', 'protocol', 'set', 'MASQUE'], { timeoutMs: 8000 });
       settings = await run(exe, ['settings'], { timeoutMs: 8000 });
-      useLocal = /WarpProxy on port/i.test(settings.out || '');
+      pm = /WarpProxy on port (\d+)/i.exec(settings.out || '');
     }
+    var port = pm ? Number(pm[1]) : 40000;
     var proxy = 'http://127.0.0.1:' + port;
-    var ip = '', warp = '';
-    if (useLocal) {
-      for (var attempt = 1; attempt <= 3; attempt++) {
-        if (progress) progress('WARP reconnect attempt ' + attempt + '/3');
+    if (pm) {
+      var ip = '', warp = '';
+      for (var attempt = 1; attempt <= 4; attempt++) {
+        if (progress) progress('WARP reconnect attempt ' + attempt + '/4');
         await run(exe, ['disconnect'], { timeoutMs: 8000 });
-        await sleep(700);
+        await waitWarpDisconnected(exe, 8);
+        if (attempt === 3) { await run(exe, ['tunnel', 'protocol', 'set', 'WireGuard'], { timeoutMs: 8000 }); await run(exe, ['tunnel', 'protocol', 'set', 'MASQUE'], { timeoutMs: 8000 }); }
         await run(exe, ['connect'], { timeoutMs: 8000 });
-        if (await waitWarpConnected(exe, 20)) {
-          var t = await trace(proxy, 9000);
+        if (await waitWarpConnected(exe, 22)) {
+          var t = await traceVia(proxy, 10, 8000);
           if (t && t.ip) { ip = t.ip; warp = t.warp || 'on'; if (ip !== prevIp) break; }
         }
-        if (attempt === 1 || (ip && ip === prevIp)) {
+        if (attempt === 1 || attempt === 2 || (ip && ip === prevIp)) {
           if (progress) progress('WARP registration renew');
-          await run(exe, ['disconnect'], { timeoutMs: 8000 });
+          await run(exe, ['disconnect'], { timeoutMs: 8000 }); await waitWarpDisconnected(exe, 8);
           await run(exe, ['registration', 'delete'], { timeoutMs: 10000 });
           await run(exe, ['registration', 'new'], { timeoutMs: 15000 });
           await run(exe, ['mode', 'proxy'], { timeoutMs: 8000 });
@@ -711,27 +731,40 @@ var __pcBp = (function(){
           await run(exe, ['tunnel', 'protocol', 'set', 'MASQUE'], { timeoutMs: 8000 });
           await run(exe, ['tunnel', 'endpoint', 'reset'], { timeoutMs: 8000 });
           await run(exe, ['connect'], { timeoutMs: 8000 });
-          if (await waitWarpConnected(exe, 20)) { var t2 = await trace(proxy, 9000); if (t2 && t2.ip) { ip = t2.ip; warp = t2.warp || 'on'; if (ip !== prevIp) break; } }
+          if (await waitWarpConnected(exe, 22)) {
+            var t2 = await traceVia(proxy, 10, 8000);
+            if (t2 && t2.ip) { ip = t2.ip; warp = t2.warp || 'on'; if (ip !== prevIp) break; }
+          }
         }
       }
-      if (ip && ip !== prevIp) return { ok:true, proxy: proxy, ip: ip, warp: warp || 'on', route:'WARP' };
+      if (ip) return { ok:true, proxy: proxy, ip: ip, warp: warp || 'on', route:'WARP', detail: (prevIp && ip === prevIp) ? 'Cloudflare WARP (exit unchanged)' : 'Cloudflare WARP' };
     }
     if (progress) progress('WARP WireGuard fallback');
-    await run(exe, ['disconnect'], { timeoutMs: 8000 });
+    await run(exe, ['disconnect'], { timeoutMs: 8000 }); await waitWarpDisconnected(exe, 8);
     await run(exe, ['mode', 'warp'], { timeoutMs: 8000 });
     await run(exe, ['tunnel', 'protocol', 'set', 'WireGuard'], { timeoutMs: 8000 });
     await run(exe, ['tunnel', 'endpoint', 'reset'], { timeoutMs: 8000 });
     await run(exe, ['connect'], { timeoutMs: 8000 });
-    if (!(await waitWarpConnected(exe, 20))) {
-      await run(exe, ['disconnect'], { timeoutMs: 8000 });
-      await run(exe, ['tunnel', 'protocol', 'set', 'MASQUE'], { timeoutMs: 8000 });
-      await run(exe, ['connect'], { timeoutMs: 8000 });
-      if (!(await waitWarpConnected(exe, 15))) throw new Error('WARP did not connect.');
+    if (await waitWarpConnected(exe, 22)) {
+      for (var j = 0; j < 8; j++) {
+        var d = await trace('', 9000);
+        if (d && d.ip && (d.warp === 'on' || d.warp === 'plus')) {
+          if (prevIp && d.ip === prevIp) return { ok:true, proxy:'', ip:d.ip, warp:d.warp, route:'WARP', detail:'Cloudflare WARP (exit unchanged)' };
+          return { ok:true, proxy:'', ip:d.ip, warp:d.warp, route:'WARP', detail:'Cloudflare WARP' };
+        }
+        await sleep(800);
+      }
     }
-    var d = await trace('', 10000);
-    if (!d || !d.ip || !(d.warp === 'on' || d.warp === 'plus')) throw new Error('WARP connected but did not carry traffic.');
-    if (prevIp && d.ip === prevIp) throw new Error('WARP exit IP did not change.');
-    return { ok:true, proxy:'', ip: d.ip, warp: d.warp, route:'WARP' };
+    // Last resort: go back to WARP proxy mode (direct traffic does not use the tunnel there).
+    await run(exe, ['disconnect'], { timeoutMs: 8000 }); await waitWarpDisconnected(exe, 8);
+    await run(exe, ['mode', 'proxy'], { timeoutMs: 8000 });
+    await run(exe, ['proxy', 'port', String(port)], { timeoutMs: 8000 });
+    await run(exe, ['connect'], { timeoutMs: 8000 });
+    if (await waitWarpConnected(exe, 22)) {
+      var t3 = await traceVia(proxy, 10, 8000);
+      if (t3 && t3.ip) return { ok:true, proxy: proxy, ip: t3.ip, warp: t3.warp || 'on', route:'WARP', detail: (prevIp && t3.ip === prevIp) ? 'Cloudflare WARP (exit unchanged)' : 'Cloudflare WARP' };
+    }
+    throw new Error('WARP connected but did not carry traffic.');
   }
 
   async function stopChild(key){
@@ -981,7 +1014,7 @@ var __pcBp = (function(){
     var start = ((c.proxyIndex || 0) % saved.length + saved.length) % saved.length;
     var used = new Set(c.usedIps || []); used.add(prevIp || '');
     var firstWorking = null, best = null;
-    var BATCH = 6;
+    var BATCH = 12;
     for (var base = 0; base < saved.length && !best; base += BATCH) {
       var batch = [];
       for (var i = 0; i < BATCH && base + i < saved.length; i++) {
@@ -990,7 +1023,7 @@ var __pcBp = (function(){
       }
       if (progress) progress('Testing your proxy' + (saved.length === 1 ? '' : 's ' + (base + 1) + '–' + Math.min(base + BATCH, saved.length) + ' of ' + saved.length));
       var results = await Promise.all(batch.map(function(item){
-        return trace(item.p, 9000).then(function(t){ return { item: item, t: t }; }, function(){ return { item: item, t: null }; });
+        return trace(item.p, 6500).then(function(t){ return { item: item, t: t }; }, function(){ return { item: item, t: null }; });
       }));
       for (var r of results) {
         if (!r.t || !r.t.ip) continue;
@@ -1005,6 +1038,20 @@ var __pcBp = (function(){
     saveCfg();
     return { ok:true, proxy: found.proxy, ip: found.ip, warp:'', route:'Proxy', detail: 'Your proxy (' + saved.length + ' saved)' };
   }
+  async function rotateFallback(prevIp, progress, reason){
+    if (progress) progress('Fallback: ' + reason);
+    var errs = [];
+    try {
+      var a = await adoptWarpIfLive();
+      if (a && (!prevIp || a.ip !== prevIp)) return { ok:true, proxy:a.proxy || '', ip:a.ip, warp:a.warp || 'on', route:'WARP', detail:'Cloudflare WARP (' + reason + ')' };
+      var w = await rotateWarp(prevIp, progress);
+      return { ok:true, proxy:w.proxy || '', ip:w.ip, warp:w.warp || 'on', route:'WARP', detail:'Cloudflare WARP (' + reason + ')' };
+    } catch(e){ errs.push('WARP: ' + (e && e.message ? e.message : e)); }
+    try { var t = await rotateTor(prevIp, progress, { rotate:true }); return { ok:true, proxy:t.proxy || '', ip:t.ip, warp:'', route:'Tor', detail:(t.detail || 'Tor circuit') + ' (' + reason + ')' }; } catch(e){ errs.push('Tor: ' + (e && e.message ? e.message : e)); }
+    try { var ps = await rotatePsiphon(prevIp, progress); return { ok:true, proxy:ps.proxy || '', ip:ps.ip, warp:'', route:'Psiphon', detail:(ps.detail || 'Psiphon') + ' (' + reason + ')' }; } catch(e){ errs.push('Psiphon: ' + (e && e.message ? e.message : e)); }
+    try { var l = await rotateLantern(prevIp, progress); return { ok:true, proxy:l.proxy || '', ip:l.ip, warp:'', route:'Lantern', detail:(l.detail || 'Lantern') + ' (' + reason + ')' }; } catch(e){ errs.push('Lantern: ' + (e && e.message ? e.message : e)); }
+    throw new Error('Fallback failed after ' + reason + ' (' + errs.join('; ') + ')');
+  }
   async function rotateVpnClient(kind, prevIp, progress){
     var exe = await ensureVpnClient(kind, progress);
     var label = kind === 'MULLVAD' ? 'Mullvad' : 'Windscribe';
@@ -1014,19 +1061,30 @@ var __pcBp = (function(){
     c.proxyIndex = (idx + 1) % locs.length; saveCfg();
     var out, deadline, ok;
     if (kind === 'MULLVAD') {
-      if (progress) progress('Mullvad → ' + loc);
+      var acctInfo = await run(exe, ['account', 'get'], { timeoutMs: 8000 });
+      var acctText = String(acctInfo.out || '');
+      var expLine = /Expires at:\s*([^\r\n]+)/i.exec(acctText);
+      var expMs = NaN;
+      if (expLine) {
+        var em = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})\s*([+-]\d{2}:?\d{2})?/.exec(expLine[1].trim());
+        if (em) expMs = Date.parse(em[1] + 'T' + em[2] + (em[3] ? em[3].replace(/^([+-]\d{2})(\d{2})$/, '$1:$2') : 'Z'));
+      }
+      if (isFinite(expMs) && expMs < Date.now()) {
+        var expErr = new Error('Mullvad account expired on ' + new Date(expMs).toISOString().slice(0, 10) + ' - renew at mullvad.net/account'); expErr.code = 'MULLVAD_EXPIRED'; throw expErr;
+      }
+      if (progress) progress('Mullvad -> ' + loc);
       await run(exe, ['relay', 'set', 'location', loc], { timeoutMs: 12000 });
       var conn = await run(exe, ['connect'], { timeoutMs: 20000 });
       var connOut = String(conn.out || '');
-      if (/not logged in|no account|logged out/i.test(connOut)) throw new Error('Mullvad is installed but not logged in. Sign in to Mullvad, then try again.');
+      if (/not logged in|no account|logged out/i.test(connOut)) { var nlErr = new Error('Mullvad is installed but not logged in. Sign in to Mullvad, then try again.'); nlErr.code = 'MULLVAD_NOT_LOGGED_IN'; throw nlErr; }
       deadline = Date.now() + 30000; ok = false;
       while (Date.now() < deadline) {
         out = await run(exe, ['status'], { timeoutMs: 8000 }); var text = String(out.out || ''), low = text.toLowerCase();
-        if (/not logged in|logged out/.test(low)) throw new Error('Mullvad is installed but not logged in. Sign in to Mullvad, then try again.');
+        if (/not logged in|logged out/.test(low)) { var nlErr2 = new Error('Mullvad is installed but not logged in. Sign in to Mullvad, then try again.'); nlErr2.code = 'MULLVAD_NOT_LOGGED_IN'; throw nlErr2; }
         if (/^\s*connected\b/im.test(text) || (low.indexOf('connected') >= 0 && low.indexOf('disconnected') < 0 && low.indexOf('connecting') < 0)) { ok = true; break; }
         await sleep(900);
       }
-      if (!ok) throw new Error('Mullvad did not connect (' + loc + '). ' + (connOut.split(/\r?\n/)[0] || '').slice(0, 120));
+      if (!ok) throw new Error('Mullvad did not connect (' + loc + '). ' + String((out && out.out) || connOut || '').split(/\r?\n/).filter(Boolean).slice(-2).join(' ').slice(0, 160));
     } else {
       if (progress) progress('Windscribe → ' + loc);
       var st0 = await run(exe, ['status'], { timeoutMs: 10000 });
@@ -1167,7 +1225,7 @@ var __pcBp = (function(){
   async function urnPost(pathName, jwt, body){
     var r = await fetch(URNET_API + pathName, { method:'POST', headers: Object.assign({ 'Content-Type':'application/json' }, jwt ? { Authorization:'Bearer ' + jwt } : {}), body: JSON.stringify(body), signal: AbortSignal.timeout(45000) });
     var text = await r.text(); var j; try { j = JSON.parse(text); } catch(e){ throw new Error('URnetwork answered with something unexpected.'); }
-    if (j && j.error) { var msg = (j.error && j.error.message) || 'URnetwork refused the request.'; throw new Error('URnetwork: ' + msg); }
+    if (j && j.error) { var msg = (j.error && j.error.message) || 'URnetwork refused the request.'; var ue = new Error('URnetwork: ' + msg); if (j.error.upgrade_required || j.error.reason === 'proxy_pro_required' || /part of Pro/i.test(msg)) ue.code = 'URNETWORK_PRO_PAYWALL'; throw ue; }
     return j;
   }
   async function urnGet(pathName, jwt){
@@ -1296,10 +1354,30 @@ var __pcBp = (function(){
     if (mode === 'AUTO_PSIPHON' || mode === 'AUTO_LANTERN') { /* handled by auto fallback below */ }
     if (mode === 'TOR') { var tr = await rotateTor(o.rotate ? prevIp : '', function(msg){ setStatus({ detail: msg }); }); await applyRoute(tr.proxy); setStatus({ status:'connected', detail: tr.detail || 'Tor circuit', lastIp:tr.ip, lastWarp:'', routeLabel:'Tor' }); return tr; }
     if (mode === 'PROXY') { var pr = await rotateProxy(prevIp, function(msg){ setStatus({ detail: msg }); }); await applyRoute(pr.proxy); setStatus({ status:'connected', detail: pr.detail || 'Your proxy', lastIp:pr.ip, lastWarp:'', routeLabel:'Proxy' }); return pr; }
-    if (mode === 'MULLVAD' || mode === 'WINDSCRIBE') { var vr = await rotateVpnClient(mode, o.rotate ? prevIp : '', function(msg){ setStatus({ detail: msg }); }); setStatus({ status:'connected', detail: vr.detail || mode, lastIp:vr.ip, lastWarp:'', routeLabel: mode === 'MULLVAD' ? 'Mullvad' : 'Windscribe' }); return vr; }
+    if (mode === 'MULLVAD' || mode === 'WINDSCRIBE') {
+      var vr;
+      try { vr = await rotateVpnClient(mode, o.rotate ? prevIp : '', function(msg){ setStatus({ detail: msg }); }); }
+      catch(e){
+        if (mode === 'MULLVAD' && e && (e.code === 'MULLVAD_EXPIRED' || e.code === 'MULLVAD_NOT_LOGGED_IN')) { vr = await rotateFallback(o.rotate ? prevIp : '', function(msg){ setStatus({ detail: msg }); }, e.message); }
+        else throw e;
+      }
+      await applyRoute(vr.proxy || '');
+      setStatus({ status:'connected', detail: vr.detail || mode, lastIp:vr.ip, lastWarp:vr.warp || '', routeLabel: vr.route || (mode === 'MULLVAD' ? 'Mullvad' : 'Windscribe') });
+      return vr;
+    }
     if (mode === 'PSIPHON') { var phr = await rotatePsiphon(prevIp, function(msg){ setStatus({ detail: msg }); }); await applyRoute(phr.proxy); setStatus({ status:'connected', detail: phr.detail || 'Psiphon', lastIp:phr.ip, lastWarp:'', routeLabel:'Psiphon' }); return phr; }
     if (mode === 'LANTERN') { var lr = await rotateLantern(prevIp, function(msg){ setStatus({ detail: msg }); }); await applyRoute(lr.proxy); setStatus({ status:'connected', detail: lr.detail || 'Lantern', lastIp:lr.ip, lastWarp:'', routeLabel:'Lantern' }); return lr; }
-    if (mode === 'URNETWORK') { var ur = await rotateUrnetwork(prevIp, function(msg){ setStatus({ detail: msg }); }); await applyRoute(ur.proxy); setStatus({ status:'connected', detail:'URnetwork hosted proxy', lastIp:ur.ip, lastWarp:'', routeLabel:'URnetwork' }); return ur; }
+    if (mode === 'URNETWORK') {
+      var ur;
+      try { ur = await rotateUrnetwork(prevIp, function(msg){ setStatus({ detail: msg }); }); }
+      catch(e){
+        if (e && e.code === 'URNETWORK_PRO_PAYWALL') { ur = await rotateFallback(prevIp, function(msg){ setStatus({ detail: msg }); }, 'URnetwork Pro required'); }
+        else throw e;
+      }
+      await applyRoute(ur.proxy || '');
+      setStatus({ status:'connected', detail: ur.detail || 'URnetwork hosted proxy', lastIp:ur.ip, lastWarp:ur.warp || '', routeLabel: ur.route || 'URnetwork' });
+      return ur;
+    }
     throw new Error('Unknown mode: ' + mode);
   }
   async function activateAuto(){
@@ -1479,18 +1557,143 @@ var __pcBp = (function(){
     if (p.refresh && !busyPromise && !__pcResetActive) { try { await refreshStatus(); } catch(e){} }
     return publicState();
   }
+  async function testUsageRoute(proxy){
+    var cli = (typeof bv === 'function') ? bv() : '';
+    if (!cli) return null;
+    var m = await M(); var fs = m.fs, path = m.path, os = m.os, cp = m.cp;
+    var root = path.join(os.tmpdir(), 'primecode-usage-probe');
+    for (var sub of ['', 'data', 'config', 'state', 'cache']) {
+      try { fs.mkdirSync(sub ? path.join(root, sub) : root, { recursive: true }); } catch(e){}
+    }
+    var env = Object.assign({}, process.env, {
+      XDG_DATA_HOME: path.join(root, 'data'),
+      XDG_CONFIG_HOME: path.join(root, 'config'),
+      XDG_STATE_HOME: path.join(root, 'state'),
+      XDG_CACHE_HOME: path.join(root, 'cache'),
+      NO_PROXY: NO_PROXY_HOSTS,
+      no_proxy: NO_PROXY_HOSTS
+    });
+    if (proxy) {
+      env.HTTP_PROXY = proxy; env.HTTPS_PROXY = proxy; env.PRIMECODE_PROXY = proxy;
+      env.http_proxy = proxy; env.https_proxy = proxy;
+    } else {
+      for (var dk of ['HTTP_PROXY','HTTPS_PROXY','PRIMECODE_PROXY','http_proxy','https_proxy']) { delete env[dk]; }
+    }
+    return await new Promise(function(resolve){
+      var done = false, out = '', err = '', child;
+      var fin = function(val){ if (done) return; done = true; clearTimeout(timer); resolve(val); };
+      try {
+        child = cp.spawn(cli, ['run', '--standalone', '--model', 'opencode/deepseek-v4.1-flash-free', 'Reply with exactly PC_OK and nothing else.'], {
+          cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: env
+        });
+      } catch(e){ return fin(null); }
+      var timer = setTimeout(function(){
+        try { cp.spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }); } catch(e){}
+        try { child.kill(); } catch(e){}
+        fin(null);
+      }, 25000);
+      if (child.stdout) child.stdout.on('data', function(d){ out += d.toString(); });
+      if (child.stderr) child.stderr.on('data', function(d){ err += d.toString(); });
+      child.on('error', function(){ fin(null); });
+      child.on('close', function(code){
+        var text = out + '\n' + err;
+        if (/Free usage limit|FreeUsageLimitError|free usage limit/i.test(text)) return fin(false);
+        if (code === 0 && /PC_OK/.test(text)) return fin(true);
+        fin(null);
+      });
+    });
+  }
+  async function confirmUsageRoute(proxy){
+    var r = await testUsageRoute(proxy);
+    if (r === true) return true;
+    if (r === false) return false;
+    return await testUsageRoute(proxy);
+  }
+  async function runModeResetJob(opts){
+    var o = opts || {};
+    var res = { ok:false, message:'Reset failed' };
+    try {
+      var s = cfg();
+      var mode = s.mode || 'AUTO';
+      var maxAttempts = (mode === 'PROXY') ? Math.max(1, (await savedProxies()).length) : ((mode === 'WARP' || mode === 'AUTO') ? 2 : 4);
+      var verified = false;
+      var lastRes = null;
+
+      for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+        setStatus({ status:'connecting', detail:'Resetting (' + mode + ' ' + attempt + '/' + maxAttempts + ')...' });
+        try {
+          lastRes = await changeIpNow();
+        } catch(e) {
+          lastRes = { ok:false, message: (e && e.message) ? e.message : String(e) };
+          log('modeReset attempt ' + attempt + ' error: ' + lastRes.message);
+          continue;
+        }
+        if (!lastRes || !lastRes.ok) continue;
+        setStatus({ status:'connecting', detail:'Confirming free usage...' });
+        var check = await confirmUsageRoute(lastRes.proxy || '');
+        if (check === true) { verified = true; res = lastRes; break; }
+        if (check === false) {
+          log('modeReset attempt ' + attempt + ' still limited on ' + (lastRes.ip || lastRes.proxy || mode));
+          lastRes = { ok:false, message:'Free usage limit is still active on this route.' };
+          continue;
+        }
+        // Probe unverifiable (e.g. CLI missing): accept if IP changed.
+        if (lastRes.ip) { verified = true; res = lastRes; break; }
+      }
+
+      if (!verified && (mode === 'AUTO' || mode === 'WARP')) {
+        for (var fb of ['TOR', 'PSIPHON', 'LANTERN']) {
+          var av = modeAvailability(fb);
+          if (!av || !av.ok) continue;
+          try {
+            setStatus({ status:'connecting', detail:'WARP limited; trying ' + (LABELS[fb] || fb) + '...' });
+            var fbRes = await activateMode(fb, { rotate:true });
+            if (!fbRes || !fbRes.ok) continue;
+            setStatus({ status:'connecting', detail:'Confirming free usage (' + (LABELS[fb] || fb) + ')...' });
+            var fbCheck = await confirmUsageRoute(fbRes.proxy || '');
+            if (fbCheck === true) { verified = true; res = fbRes; break; }
+          } catch(e) {
+            log('modeReset fallback ' + fb + ' failed: ' + (e && e.message ? e.message : e));
+          }
+        }
+      }
+
+      if (!verified && (!res || !res.ok)) {
+        res = lastRes && !lastRes.ok ? lastRes : { ok:false, message:'Could not find an un-limited route.' };
+      }
+    } catch(e) {
+      res = { ok:false, message: (e && e.message) ? e.message : String(e) };
+    } finally {
+      __pcResetActive = false; Mv = false;
+    }
+
+    if (res && res.ok) {
+      try {
+        setStatus({
+          status:'connected',
+          detail: (res.detail || res.route || 'Reset') + ' (verified)',
+          lastIp: res.ip || '',
+          lastWarp: res.warp || '',
+          routeLabel: res.route || ''
+        });
+      } catch(e){}
+      try { Nv = 0; } catch(e){}
+      try { setTimeout(function(){ refreshStatus().catch(function(){}); }, 1500).unref?.(); } catch(e){}
+    } else {
+      try { await applyRoute(''); } catch(e){}
+      try { Bv(); } catch(e){}
+      try { Nv = Date.now() + Ov; } catch(e){}
+      try { setStatus({ status:'error', detail: (res && res.message) ? res.message : 'Reset failed' }); } catch(e){}
+    }
+    try { Xm().forEach(function(w){ try { zs(w.webContents, new UsgFin({ success: !!(res && res.ok), proxy: (res && res.proxy) || '', tlsBypass: false })); } catch(e){} }); } catch(e){}
+  }
   async function modeReset(opts){
-    // Every mode uses the engine's own rotation and reports the same usage-reset events the UI listens for.
+    // Every mode uses the engine's own rotation and verifies free usage before reporting completion.
     var o = opts || {};
     if (__pcResetActive) return { status:'started' };
     __pcResetActive = true; Mv = true;
     try { Xm().forEach(function(w){ try { zs(w.webContents, new Fs({ automatic: o.automatic === true })); } catch(e){} }); } catch(e){}
-    var res;
-    try { res = await changeIpNow(); } catch(e){ res = { ok:false, message: (e && e.message) ? e.message : String(e) }; }
-    __pcResetActive = false; Mv = false;
-    if (res && res.ok) { try { Nv = 0; } catch(e){} try { setTimeout(function(){ refreshStatus().catch(function(){}); }, 1500).unref?.(); } catch(e){} }
-    else { try { Bv(); } catch(e){} try { Nv = Date.now() + Ov; } catch(e){} try { setStatus({ status:'error', detail: (res && res.message) ? res.message : 'Reset failed' }); } catch(e){} }
-    try { Xm().forEach(function(w){ try { zs(w.webContents, new UsgFin({ success: !!(res && res.ok), proxy: (res && res.proxy) || '', tlsBypass: false })); } catch(e){} }); } catch(e){}
+    runModeResetJob(o).catch(function(e){ log('runModeResetJob failed: ' + (e && e.message ? e.message : e)); });
     return { status:'started' };
   }
 

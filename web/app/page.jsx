@@ -13,13 +13,19 @@ const RELEASE = {
   version: '2.2.30',
   size: '270.3 MB',
   fileName: 'Prime-Code-Setup-2.2.30.exe',
-  bytes: 283423981,
-  sha256: '7F8CAF2F55F5C60ED6E51D0071B7791F0DDD0FE465D7771283C349BAC1C664A8',
+  bytes: 283425571,
+  sha256: 'AD7C48D9A584E2DCE973F01552B9DA190D5E4B9A2C03DD2FB7D7417824DE7096',
   published: 'December 29, 2026',
   publishedAt: '2026-12-29T12:00:00Z',
 };
-const SHA256 = RELEASE.sha256;
-const PUBLISHED = RELEASE.published;
+const PREVIOUS_RELEASE = {
+  version: '2.2.29',
+  size: '248.1 MB',
+  fileName: 'Prime-Code-Setup-2.2.29.exe',
+  bytes: 260200425,
+  sha256: '086E039CD59360F44B768D6566596CE578E550588D42C7D0CA869B78E6692FB3',
+  published: 'December 25, 2026',
+};
 // Server boosters get a new release first; everyone else gets it after this window.
 const EARLY_ACCESS_HOURS = 48;
 const EARLY_UNTIL = new Date(Date.parse(RELEASE.publishedAt) + EARLY_ACCESS_HOURS * 3600 * 1000);
@@ -47,7 +53,10 @@ const CHANGELOG = [
       'Bundled Tor, Lantern and Psiphon runtimes inside the installer; WARP, Windscribe and Mullvad auto-install with winget when missing.',
       'Reset now uses the bypass engine rotation in every mode and clears stale routes on failure.',
       'Installer creates missing local server data folders so the app starts clean on new profiles.',
-      'Server boosters get new releases 48 hours before everyone else.','Bottom pills bar now stays hidden; click the titlebar reset control to open the dashboard.',
+      'Server boosters get new releases 48 hours before everyone else.',
+      'Bottom pills bar now stays hidden; click the titlebar reset control to open the dashboard.',
+      'WARP rotation, saved-proxy checks, URnetwork Pro fallback and expired Mullvad accounts now recover cleanly.',
+      'Early builds stay off the public latest feed until the booster window ends.',
     ],
   },
   {
@@ -318,17 +327,24 @@ function CountUp({ value }) {
 export default function Home() {
   const [oldVersion, setOldVersion] = useState(OLD_RELEASES[0].version);
   const selectedOld = OLD_RELEASES.find(r => r.version === oldVersion) || OLD_RELEASES[0];
-  const [earlyActive, setEarlyActive] = useState(false);
+  const [earlyActive, setEarlyActive] = useState(() => Date.now() < EARLY_UNTIL.getTime());
   useEffect(() => { setEarlyActive(Date.now() < EARLY_UNTIL.getTime()); }, []);
 
   const data = useStats();
   const desktop = data?.downloads?.find(b => b.id === 'desktop');
   const status = data?.status;
 
-  const version = RELEASE.version;
-  const size = RELEASE.size;
-  const fileName = RELEASE.fileName;
-  const bytes = RELEASE.bytes;
+  // Fail closed: until /api/stats says this Discord session has the booster
+  // role, show the previous public release while the early window is active.
+  const availableVersion = data?.earlyAccess?.availableVersion;
+  const showPrevious = earlyActive && availableVersion !== RELEASE.version;
+  const shown = showPrevious ? PREVIOUS_RELEASE : RELEASE;
+  const version = shown.version;
+  const size = shown.size;
+  const fileName = shown.fileName;
+  const bytes = shown.bytes;
+  const SHA256 = shown.sha256;
+  const PUBLISHED = shown.published;
   const downloads = desktop?.downloads;
 
   useReveal();
