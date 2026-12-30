@@ -18,7 +18,7 @@ const PREVIOUS_DOWNLOAD = {
   fileName: 'Prime-Code-Setup-2.2.29.exe', size: '248.1 MB', bytes: 260200425,
   version: '2.2.29', platform: 'Windows', label: 'Desktop', description: 'Desktop client',
 };
-const EARLY_ACCESS_START = '2026-12-29T12:00:00Z';
+const EARLY_ACCESS_START = '2026-12-01T00:00:00Z';
 const EARLY_ACCESS_HOURS = 48;
 
 function earlyAccessWindow(env) {
