@@ -10,21 +10,21 @@ const RELEASES_URL = 'https://github.com/ItsPRIMEx/PRIMECODE/releases';
 const VIRUSTOTAL_URL =
   'https://www.virustotal.com/gui/file/274e3f659e8237bfa1f7f2455d2e8dc67384b69446f9cd21cea6f7c8e57e6fc7';
 const RELEASE = {
+  version: '2.2.31',
+  size: '270.3 MB',
+  fileName: 'Prime-Code-Setup-2.2.31.exe',
+  bytes: 283429133,
+  sha256: '71DC00CAE408E3C14B75C4583BF275EAC281DA2BF2C73134DA72606DC0D78DC7',
+  published: 'January 2, 2027',
+  publishedAt: '2027-01-02T03:58:00Z',
+};
+const PREVIOUS_RELEASE = {
   version: '2.2.30',
   size: '270.3 MB',
   fileName: 'Prime-Code-Setup-2.2.30.exe',
   bytes: 283428347,
   sha256: '8E52F5FCB3E312862D3B82B8CBB67607784A6BA5728CDCE9C3E83A6C10B0142E',
   published: 'December 30, 2026',
-  publishedAt: '2026-12-30T08:00:00Z',
-};
-const PREVIOUS_RELEASE = {
-  version: '2.2.29',
-  size: '248.1 MB',
-  fileName: 'Prime-Code-Setup-2.2.29.exe',
-  bytes: 260200425,
-  sha256: '086E039CD59360F44B768D6566596CE578E550588D42C7D0CA869B78E6692FB3',
-  published: 'December 25, 2026',
 };
 // Server boosters get a new release first; everyone else gets it after this window.
 const EARLY_ACCESS_HOURS = 1;
@@ -33,6 +33,7 @@ const EARLY_UNTIL_LABEL = EARLY_UNTIL.toLocaleDateString('en-US', {
   month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
 });
 const OLD_RELEASES = [
+  { version: '2.2.30', size: '270.3 MB', date: 'Dec 30, 2026' },
   { version: '2.2.29', size: '248.1 MB', date: 'Dec 25, 2026' },
   { version: '2.2.28', size: '248.1 MB', date: 'Dec 24, 2026' },
   { version: '2.2.27', size: '248.1 MB', date: 'Dec 24, 2026' },
@@ -45,6 +46,18 @@ const OLD_RELEASES = [
 ];
 
 const CHANGELOG = [
+  {
+    version: '2.2.31',
+    date: 'January 2, 2027',
+    notes: [
+      'Broken WARP repair: if WARP is installed but its service is stopped or disconnected, reset starts and repairs it automatically instead of failing.',
+      'Tor fallback: if Tor is installed, reset uses it as a backup route with multi-circuit rotation.',
+      'Better route checks: usage checks run through the exact same connection path as chat, so a reset only completes when chat actually works.',
+      'Smarter failure messages: surfaces the real reason when a reset cannot go through instead of a generic error.',
+      'Run timer and cancel safety: bounded probe timeouts prevent infinite hangs and cancelling a reset no longer breaks the next run.',
+      'Automatic port-conflict recovery on startup if a stale background service is holding port 28894.',
+    ],
+  },
   {
     version: '2.2.30',
     date: 'December 29, 2026',

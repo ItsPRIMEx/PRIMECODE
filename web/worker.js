@@ -5,7 +5,7 @@ const CORS = {
 };
 
 const BASELINE_DOWNLOADS = [
-  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.30.exe', size: '270.3 MB', bytes: 283428347, version: '2.2.30', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
+  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.31.exe', size: '270.3 MB', bytes: 283429133, version: '2.2.31', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
 ];
 
 // Server-booster early access. Members with BOOSTER_ROLE_ID get the new build
@@ -16,11 +16,11 @@ const AD_FREE_DISCORD_IDS = new Set(['1472983969887817993']);
 const TIMED_AD_FREE_DISCORD_IDS = {
   '1092596830103162940': Date.parse('2027-03-31T16:32:33Z'),
 };
-const LATEST_VERSION = '2.2.30';
-const PREVIOUS_VERSION = '2.2.29';
+const LATEST_VERSION = '2.2.31';
+const PREVIOUS_VERSION = '2.2.30';
 const PREVIOUS_DOWNLOAD = {
-  fileName: 'Prime-Code-Setup-2.2.29.exe', size: '248.1 MB', bytes: 260200425,
-  version: '2.2.29', platform: 'Windows', label: 'Desktop', description: 'Desktop client',
+  fileName: 'Prime-Code-Setup-2.2.30.exe', size: '270.3 MB', bytes: 283428347,
+  version: '2.2.30', platform: 'Windows', label: 'Desktop', description: 'Desktop client',
 };
 const EARLY_ACCESS_START = '2026-12-01T00:00:00Z';
 const EARLY_ACCESS_HOURS = 48;
@@ -838,7 +838,7 @@ export default {
       }, 200, NO_STORE_PRIVATE);
     }
 
-const OLD_DESKTOP_VERSIONS = new Set(['2.2.29', '2.2.28', '2.2.27', '2.2.26', '2.2.25', '2.2.24', '2.2.22', '2.2.21', '2.2.20']);
+const OLD_DESKTOP_VERSIONS = new Set(['2.2.30', '2.2.29', '2.2.28', '2.2.27', '2.2.26', '2.2.25', '2.2.24', '2.2.22', '2.2.21', '2.2.20']);
 
     if (pathname.startsWith('/api/downloads/')) {
       if (request.method !== 'GET' && request.method !== 'HEAD') {

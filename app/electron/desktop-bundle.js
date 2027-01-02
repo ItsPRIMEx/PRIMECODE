@@ -216,7 +216,7 @@ async function __pcRouteWatchTick(){
 }
 try{ setInterval(function(){ __pcRouteWatchTick().catch(function(){}); },45000).unref?.(); }catch(e){}
 try{ setTimeout(function(){ __pcRouteWatchTick().catch(function(){}); },10000).unref?.(); }catch(e){}
-﻿// ==== Prime Code 2.2.30: network bypass engine (Auto/WARP/Tor/Proxy/Mullvad/Windscribe/Psiphon/Lantern/URnetwork/None + Auto-rotate) ====
+﻿// ==== Prime Code 2.2.31: network bypass engine (Auto/WARP/Tor/Proxy/Mullvad/Windscribe/Psiphon/Lantern/URnetwork/None + Auto-rotate) ====
 var __pcBp = (function(){
   var MODES = [
     ['AUTO','Auto'],['WARP','WARP'],['TOR','Tor'],['PROXY','Proxy'],
@@ -368,7 +368,7 @@ var __pcBp = (function(){
         var done = false; var fin = function(v){ if (done) return; done = true; resolve(v); };
         var req;
         try {
-          req = https.get(target, { timeout: ms, headers: { 'User-Agent': 'PrimeCode/2.2.30', 'Accept': 'text/plain' } }, function(res){
+          req = https.get(target, { timeout: ms, headers: { 'User-Agent': 'PrimeCode/2.2.31', 'Accept': 'text/plain' } }, function(res){
             var b = ''; res.setEncoding('utf8');
             res.on('data', function(c){ b += c; if (b.length > 65536) req.destroy(); });
             res.on('end', function(){ fin(parseTrace(b)); });
@@ -401,7 +401,7 @@ var __pcBp = (function(){
         } catch(e){ clearTimeout(timer); return fin(null); }
         sock.on('error', function(){ clearTimeout(timer); fin(null); });
         sock.on('secureConnect', function(){
-          sock.write('GET ' + (target.pathname || '/') + (target.search || '') + ' HTTP/1.1\r\nHost: ' + target.host + '\r\nUser-Agent: PrimeCode/2.2.30\r\nAccept: text/plain\r\nConnection: close\r\n\r\n');
+          sock.write('GET ' + (target.pathname || '/') + (target.search || '') + ' HTTP/1.1\r\nHost: ' + target.host + '\r\nUser-Agent: PrimeCode/2.2.31\r\nAccept: text/plain\r\nConnection: close\r\n\r\n');
         });
         sock.on('data', function(c){ buf += c.toString('utf8'); if (buf.length > 65536) sock.destroy(); });
         sock.on('close', function(){
@@ -696,6 +696,7 @@ var __pcBp = (function(){
   async function startWarpClient(exe){
     try {
       var m = await M(); var fs = m.fs, path = m.path, cp = m.cp;
+      try { await run('sc.exe', ['start', 'CloudflareWARP'], { timeoutMs: 4000 }); } catch(e){}
       var tl = await run('tasklist.exe', ['/FI', 'IMAGENAME eq Cloudflare WARP.exe', '/NH'], { timeoutMs: 3000 });
       if (/Cloudflare WARP\.exe/i.test(tl.out || '')) return;
       var client = path.join(path.dirname(exe), 'Cloudflare WARP.exe');
@@ -817,7 +818,7 @@ var __pcBp = (function(){
   }
   async function downloadTo(url, dest){
     var m = await M();
-    var r = await fetch(url, { headers: { 'User-Agent': 'PrimeCode/2.2.30' }, signal: AbortSignal.timeout(240000), redirect: 'follow' });
+    var r = await fetch(url, { headers: { 'User-Agent': 'PrimeCode/2.2.31' }, signal: AbortSignal.timeout(240000), redirect: 'follow' });
     if (!r.ok) throw new Error('download failed (HTTP ' + r.status + ')');
     var buf = Buffer.from(await r.arrayBuffer());
     m.fs.mkdirSync(m.path.dirname(dest), { recursive: true });
@@ -842,7 +843,7 @@ var __pcBp = (function(){
     for (var v of vers.slice(0, 4)) {
       var candidate = 'https://dist.torproject.org/torbrowser/' + v + '/tor-expert-bundle-windows-x86_64-' + v + '.tar.gz';
       try {
-        var head = await fetch(candidate, { method:'HEAD', headers:{ 'User-Agent':'PrimeCode/2.2.30' }, signal: AbortSignal.timeout(15000) });
+        var head = await fetch(candidate, { method:'HEAD', headers:{ 'User-Agent':'PrimeCode/2.2.31' }, signal: AbortSignal.timeout(15000) });
         if (head.ok) { url = candidate; break; }
       } catch(e){}
     }
@@ -866,7 +867,7 @@ var __pcBp = (function(){
     if (progress) progress('Lantern not found — downloading the official Lantern runtime');
     var url = 'https://github.com/getlantern/lantern-headless-client/releases/download/v1.2.8/lantern-headless-x64.msi';
     try {
-      var rel = await fetch('https://api.github.com/repos/getlantern/lantern-headless-client/releases/latest', { headers: { 'User-Agent': 'PrimeCode/2.2.30', 'Accept': 'application/vnd.github+json' }, signal: AbortSignal.timeout(20000) });
+      var rel = await fetch('https://api.github.com/repos/getlantern/lantern-headless-client/releases/latest', { headers: { 'User-Agent': 'PrimeCode/2.2.31', 'Accept': 'application/vnd.github+json' }, signal: AbortSignal.timeout(20000) });
       if (rel.ok) {
         var j = await rel.json();
         var asset = (j.assets || []).find(function(x){ return /lantern-headless-x64\.msi$/i.test(x.name || ''); });
@@ -996,7 +997,7 @@ var __pcBp = (function(){
   }
 
   async function fetchText(url, timeoutMs){
-    var r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs || 15000), headers: { 'User-Agent': 'PrimeCode/2.2.30' } });
+    var r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs || 15000), headers: { 'User-Agent': 'PrimeCode/2.2.31' } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return await r.text();
   }
@@ -1273,7 +1274,7 @@ var __pcBp = (function(){
       if (acct.client && ids.indexOf(acct.client) < 0) ids.push(acct.client);
       for (var id of ids) await urnRemoveClient(acct, id);
     } catch(e){ log('urnetwork clear: ' + e.message); }
-    var j = await urnPost('/network/auth-client', acct.jwt, { description:'Prime Code 2.2.30', device_spec:'opencode', proxy_config:{ initial_device_state:{ location:{ connect_location_id:{ best_available:true } } } } });
+    var j = await urnPost('/network/auth-client', acct.jwt, { description:'Prime Code 2.2.31', device_spec:'opencode', proxy_config:{ initial_device_state:{ location:{ connect_location_id:{ best_available:true } } } } });
     var res = (j && j.proxy_config_result) || {};
     var raw = res.http_proxy_url || '', token = res.auth_token || '';
     if (!raw || !token) throw new Error('URnetwork returned no proxy.');
@@ -1315,7 +1316,7 @@ var __pcBp = (function(){
     };
   }
   function publicState(){
-    return { config: publicCfg(), status: publicStatus(), modes: listModes(), log: logRing.slice(-30), version: '2.2.30' };
+    return { config: publicCfg(), status: publicStatus(), modes: listModes(), log: logRing.slice(-30), version: '2.2.31' };
   }
   async function refreshStatus(){
     var s = cfg(); var mode = s.mode; var prevProxy = s.activeProxy || __pcActiveProxy || '';
