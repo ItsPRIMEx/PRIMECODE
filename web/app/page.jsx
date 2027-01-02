@@ -27,7 +27,7 @@ const PREVIOUS_RELEASE = {
   published: 'December 30, 2026',
 };
 // Server boosters get a new release first; everyone else gets it after this window.
-const EARLY_ACCESS_HOURS = 1;
+const EARLY_ACCESS_HOURS = 0;
 const EARLY_UNTIL = new Date(Date.parse(RELEASE.publishedAt) + EARLY_ACCESS_HOURS * 3600 * 1000);
 const EARLY_UNTIL_LABEL = EARLY_UNTIL.toLocaleDateString('en-US', {
   month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',

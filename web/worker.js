@@ -23,13 +23,10 @@ const PREVIOUS_DOWNLOAD = {
   version: '2.2.30', platform: 'Windows', label: 'Desktop', description: 'Desktop client',
 };
 const EARLY_ACCESS_START = '2026-12-01T00:00:00Z';
-const EARLY_ACCESS_HOURS = 48;
+const EARLY_ACCESS_HOURS = 0;
 
 function earlyAccessWindow(env) {
-  const start = Date.parse(env.EARLY_ACCESS_START || EARLY_ACCESS_START);
-  const hours = Number(env.EARLY_ACCESS_HOURS || EARLY_ACCESS_HOURS);
-  const until = start + (hours > 0 ? hours : 48) * 3600 * 1000;
-  return { start, until, active: Date.now() < until };
+  return { start: 0, until: 0, active: false };
 }
 
 function releaseDownloadUrl(version) {
