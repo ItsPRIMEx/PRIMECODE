@@ -22,6 +22,7 @@ export default function DiscordLoginPage() {
   const [turnstileToken, setTurnstileToken] = useState(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const turnstileRef = useRef(null);
+  const [gateway, setGateway] = useState(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
 
@@ -41,6 +42,12 @@ export default function DiscordLoginPage() {
         setError(d.message || d.error || 'Server verification failed');
         return;
       }
+      if (d.requiresGateway && d.gatewayUrl) {
+        setGateway(d);
+        setResult(null);
+        return;
+      }
+      setGateway(null);
       setResult(d);
       if (dc) sessionStorage.removeItem('pc_device_code');
     } catch (e) {
@@ -233,13 +240,13 @@ export default function DiscordLoginPage() {
               )}
             </div>
 
-            <div className={`card-deep portal-step${discord && !result ? ' is-active' : ''}${result ? ' is-done' : ''}`}>
+            <div className={`card-deep portal-step${discord && !result && !gateway ? ' is-active' : ''}${result || gateway ? ' is-done' : ''}`}>
               <div className="step-head">
                 <div className="step-title">
                   <span className="step-index">2</span>
                   Server check
                 </div>
-                {result && <span className="status-chip"><span className="dot dot-live" />Verified</span>}
+                {(result || gateway) && <span className="status-chip"><span className="dot dot-live" />Verified</span>}
               </div>
               <p className="step-sub">
                 Checks that your Discord account is in the JACK AI Discord server (
@@ -254,7 +261,7 @@ export default function DiscordLoginPage() {
                 ).
               </p>
 
-              {discord && !result && (
+              {discord && !result && !gateway && (
                 <div className="cp-box">
                   <div className="cp-line">
                     <span className="mono-meta">
@@ -275,20 +282,38 @@ export default function DiscordLoginPage() {
               )}
             </div>
 
-            <div className={`card-deep portal-step${result ? ' is-active' : ''}`}>
+            <div className={`card-deep portal-step${result ? ' is-active' : gateway ? ' is-active' : ''}`}>
               <div className="step-head">
                 <div className="step-title">
                   <span className="step-index">3</span>
-                  Full access
+                  {gateway ? '26-hour verification' : 'Full access'}
                 </div>
-                {result && <span className="badge">LIFETIME</span>}
+                {result && (
+                  <span className="badge">{result.booster || result.lifetime ? 'BOOSTER · LIFETIME' : '26H PASS'}</span>
+                )}
               </div>
 
-              {result ? (
+              {gateway ? (
+                <div className="cp-box">
+                  <p className="step-sub">
+                    Non-boosters complete one quick ShrinkMe.io verification every 26 hours. Server Boosters skip ads automatically.
+                  </p>
+                  <a
+                    href={gateway.gatewayUrl}
+                    className="btn btn-white"
+                    rel="noopener noreferrer"
+                  >
+                    Verify via ShrinkMe (26h Access) <span className="arrow">&#8599;</span>
+                  </a>
+                </div>
+              ) : result ? (
                 <div className="key-box">
                   <div className="key-row">
                     <span className="key-label">Status</span>
-                    <span className="status-chip"><span className="dot dot-live" />Full Access · Lifetime</span>
+                    <span className="status-chip">
+                      <span className="dot dot-live" />
+                      {result.booster || result.lifetime ? 'Booster · No Ads' : 'Verified · 26h Pass'}
+                    </span>
                   </div>
                   <div className="key-row">
                     <span className="key-label">Account</span>
@@ -299,12 +324,14 @@ export default function DiscordLoginPage() {
                       ? result.deviceLinked
                         ? 'Your Prime Code desktop app is now unlocked. You can return to the app.'
                         : 'Your browser is verified, but this desktop link expired. Start sign-in again from the Prime Code app.'
-                      : 'Your Discord account is verified with full access.'}
+                      : result.booster || result.lifetime
+                        ? 'Your Discord Booster account is verified with ad-free access.'
+                        : 'Your 26-hour pass is active. You will only need to re-verify after 26 hours.'}
                   </p>
                 </div>
               ) : (
                 <p className="step-sub" style={{ marginBottom: 0 }}>
-                  Access activates automatically once your server membership is verified.
+                  Boosters get direct ad-free access; non-boosters complete a quick ShrinkMe verification every 26 hours.
                 </p>
               )}
             </div>

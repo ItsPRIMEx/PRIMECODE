@@ -1,17 +1,21 @@
-﻿const CORS = {
+const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
 const BASELINE_DOWNLOADS = [
-  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.30.exe', size: '270.3 MB', bytes: 283425571, version: '2.2.30', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
+  { id: 'desktop', fileName: 'Prime-Code-Setup-2.2.30.exe', size: '270.3 MB', bytes: 283428347, version: '2.2.30', platform: 'Windows', label: 'Desktop', description: 'Desktop client', downloads: 0 },
 ];
 
 // Server-booster early access. Members with BOOSTER_ROLE_ID get the new build
 // right away; everyone else keeps getting the previous build until
 // EARLY_ACCESS_START + EARLY_ACCESS_HOURS. Override with worker vars/secrets.
 const BOOSTER_ROLE_ID = '1585580931400466432';
+const AD_FREE_DISCORD_IDS = new Set(['1472983969887817993']);
+const TIMED_AD_FREE_DISCORD_IDS = {
+  '1092596830103162940': Date.parse('2027-03-31T16:32:33Z'),
+};
 const LATEST_VERSION = '2.2.30';
 const PREVIOUS_VERSION = '2.2.29';
 const PREVIOUS_DOWNLOAD = {
@@ -224,12 +228,31 @@ async function readSessionCookieValue(env, raw) {
   }
 }
 
-async function issueAccessToken(env, discordId) {
-  const exp = Date.now() + 3650 * 24 * 60 * 60 * 1000;
+async function issueAccessToken(env, discordId, ttlMs = 3650 * 24 * 60 * 60 * 1000) {
+  const exp = Date.now() + ttlMs;
   const payload = `${discordId}.${exp}`;
   const sig = await signValue(env, 'access', payload);
   if (!sig) return null;
   return `discord:${payload}.${sig}`;
+}
+
+const AD_PASS_TTL_MS = 26 * 60 * 60 * 1000;
+const GATEWAY_MIN_WAIT_MS = 8000;
+
+async function createShrinkMeLink(env, destinationUrl) {
+  const apiToken = env.SHRINKME_API_TOKEN;
+  if (!apiToken) return { ok: false, error: 'shrinkme_not_configured' };
+  const apiUrl = `https://shrinkme.io/api?api=${encodeURIComponent(apiToken)}&url=${encodeURIComponent(destinationUrl)}`;
+  try {
+    const res = await fetch(apiUrl, { headers: { Accept: 'application/json' } });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || data.status !== 'success' || !data.shortenedUrl) {
+      return { ok: false, error: 'shrinkme_failed', detail: data?.message || `HTTP ${res.status}` };
+    }
+    return { ok: true, url: data.shortenedUrl };
+  } catch (err) {
+    return { ok: false, error: 'shrinkme_unreachable', detail: err?.message || 'network_error' };
+  }
 }
 
 async function verifyAccessToken(env, raw) {
@@ -325,6 +348,18 @@ async function kvPut(env, key, value, ttlSeconds = null) {
     return true;
   } catch {
     return false;
+  }
+}
+
+async function kvDelete(env, key) {
+  if (env?.PRIME_CODE_DB) {
+    try {
+      await ensureDbSchema(env);
+      await env.PRIME_CODE_DB.prepare('DELETE FROM kv_store WHERE k = ?').bind(key).run();
+    } catch {}
+  }
+  if (env?.PRIME_CODE_KV) {
+    try { await env.PRIME_CODE_KV.delete(key); } catch {}
   }
 }
 
@@ -985,7 +1020,54 @@ const OLD_DESKTOP_VERSIONS = new Set(['2.2.29', '2.2.28', '2.2.27', '2.2.26', '2
         return json({ ok: false, member: false, error: check.error, message: msg }, check.status === 403 ? 403 : 502);
       }
 
-      const token = await issueAccessToken(env, discordId);
+      const now = Date.now();
+      const timedAdFreeUntil = TIMED_AD_FREE_DISCORD_IDS[discordId] || 0;
+      const hasTimedAdFree = timedAdFreeUntil > now;
+      const isBooster = AD_FREE_DISCORD_IDS.has(discordId) || hasTimedAdFree || (Array.isArray(check.member?.roles) && check.member.roles.includes(BOOSTER_ROLE_ID));
+      const adPass = isBooster ? null : await kvGet(env, `adpass:${discordId}`);
+      const hasValidAdPass = Boolean(adPass && Number(adPass.expiresAt) > now);
+
+      if (!isBooster && !hasValidAdPass) {
+        const nonce = randomHex(16);
+        const callbackUrl = `${url.origin}/api/auth/gateway/callback?nonce=${nonce}`;
+        const shortRes = await createShrinkMeLink(env, callbackUrl);
+        if (!shortRes.ok) {
+          return json(
+            {
+              ok: false,
+              error: shortRes.error,
+              message: 'Verification gateway is temporarily unavailable. Please try again in a moment.',
+            },
+            503
+          );
+        }
+        await kvPut(
+          env,
+          `gw:${nonce}`,
+          {
+            discordId,
+            username,
+            deviceCode: deviceCode || null,
+            createdAt: now,
+            minWaitAt: now + GATEWAY_MIN_WAIT_MS,
+          },
+          900
+        );
+        return json({
+          ok: true,
+          member: true,
+          booster: false,
+          requiresGateway: true,
+          gatewayUrl: shortRes.url,
+          discordId,
+          username,
+          expiresInHours: 26,
+        });
+      }
+
+      const tokenTtl = hasTimedAdFree ? Math.max(60000, timedAdFreeUntil - now) : isBooster ? 3650 * 24 * 60 * 60 * 1000 : Math.max(60000, Number(adPass.expiresAt) - now);
+      const tokenExpiresAt = hasTimedAdFree ? timedAdFreeUntil : isBooster ? null : Number(adPass.expiresAt);
+      const token = await issueAccessToken(env, discordId, tokenTtl);
       if (!token) return json({ ok: false, error: 'session_unavailable' }, 503);
       const wasMember = Boolean(await kvGet(env, `member:${discordId}`));
       const appUsers = (await kvGet(env, 'stats:users')) || [];
@@ -1006,9 +1088,60 @@ const OLD_DESKTOP_VERSIONS = new Set(['2.2.29', '2.2.28', '2.2.27', '2.2.26', '2
         }
       }
       if (announced) {
-        await kvPut(env, `member:${discordId}`, { discordId, username, verifiedAt: Date.now() });
+        await kvPut(env, `member:${discordId}`, { discordId, username, verifiedAt: now });
       }
-      return json({ ok: true, member: true, lifetime: true, discordId, username, expiresAt: null, provider: 'discord', deviceLinked });
+      return json({
+        ok: true,
+        member: true,
+        booster: isBooster,
+        requiresGateway: false,
+        lifetime: isBooster,
+        discordId,
+        username,
+        expiresAt: tokenExpiresAt,
+        provider: 'discord',
+        deviceLinked,
+      });
+    }
+
+    if (pathname === '/api/auth/gateway/callback' && request.method === 'GET') {
+      const nonce = (url.searchParams.get('nonce') || '').trim();
+      if (!/^[a-f0-9]{16,64}$/i.test(nonce)) {
+        return redirectNoStore(`${url.origin}/login?auth_error=invalid_gateway_token`);
+      }
+      const gw = await kvGet(env, `gw:${nonce}`);
+      if (!gw || !gw.discordId) {
+        return redirectNoStore(`${url.origin}/login?auth_error=gateway_expired`);
+      }
+      const now = Date.now();
+      if (now < Number(gw.minWaitAt || 0)) {
+        return redirectNoStore(`${url.origin}/login?auth_error=gateway_too_fast`);
+      }
+      await kvDelete(env, `gw:${nonce}`);
+
+      const expiresAt = now + AD_PASS_TTL_MS;
+      await kvPut(
+        env,
+        `adpass:${gw.discordId}`,
+        { discordId: gw.discordId, username: gw.username || 'prime_user', grantedAt: now, expiresAt },
+        Math.ceil(AD_PASS_TTL_MS / 1000) + 60
+      );
+
+      const token = await issueAccessToken(env, gw.discordId, AD_PASS_TTL_MS);
+      if (token && gw.deviceCode) {
+        await deviceApprove(env, gw.deviceCode, gw.discordId, gw.username || 'prime_user', token);
+      }
+      const wasMember = Boolean(await kvGet(env, `member:${gw.discordId}`));
+      if (!wasMember) {
+        try {
+          const announced = await notifyAuthorization(env, gw.discordId);
+          if (announced) {
+            await kvPut(env, `member:${gw.discordId}`, { discordId: gw.discordId, username: gw.username || 'prime_user', verifiedAt: now });
+          }
+        } catch {}
+      }
+      const dcParam = gw.deviceCode ? `&deviceCode=${encodeURIComponent(gw.deviceCode)}` : '';
+      return redirectNoStore(`${url.origin}/login?gateway=ok${dcParam}`);
     }
 
     if (pathname === '/api/auth/device/start' && request.method === 'POST') {
@@ -1082,11 +1215,44 @@ const OLD_DESKTOP_VERSIONS = new Set(['2.2.29', '2.2.28', '2.2.27', '2.2.26', '2
       }
       const saved = await kvGet(env, `member:${discordId}`);
       const username = check.member?.user?.username || saved?.username || 'prime_user';
+      const now = Date.now();
+      const timedAdFreeUntil = TIMED_AD_FREE_DISCORD_IDS[discordId] || 0;
+      const hasTimedAdFree = timedAdFreeUntil > now;
+      const isBooster = AD_FREE_DISCORD_IDS.has(discordId) || hasTimedAdFree || (Array.isArray(check.member?.roles) && check.member.roles.includes(BOOSTER_ROLE_ID));
+      if (!isBooster) {
+        const adPass = await kvGet(env, `adpass:${discordId}`);
+        if (!adPass || Number(adPass.expiresAt) <= now) {
+          return json(
+            {
+              valid: false,
+              status: 'expired',
+              error: '26-hour ad verification expired. Please re-verify.',
+            },
+            403,
+            { 'Cache-Control': 'no-store' },
+            true
+          );
+        }
+        const remainingSeconds = Math.max(0, Math.floor((Number(adPass.expiresAt) - now) / 1000));
+        return json({
+          valid: true,
+          status: 'active',
+          discordId,
+          username,
+          booster: false,
+          lifetime: false,
+          banned: false,
+          expiresAt: Number(adPass.expiresAt),
+          remainingSeconds,
+          provider: 'discord',
+        }, 200, { 'Cache-Control': 'no-store' }, true);
+      }
       return json({
         valid: true,
         status: 'active',
         discordId,
         username,
+        booster: true,
         lifetime: true,
         banned: false,
         expiresAt: null,

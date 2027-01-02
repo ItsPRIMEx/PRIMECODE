@@ -693,9 +693,26 @@ var __pcBp = (function(){
     }
     return last;
   }
+  async function startWarpClient(exe){
+    try {
+      var m = await M(); var fs = m.fs, path = m.path, cp = m.cp;
+      var tl = await run('tasklist.exe', ['/FI', 'IMAGENAME eq Cloudflare WARP.exe', '/NH'], { timeoutMs: 3000 });
+      if (/Cloudflare WARP\.exe/i.test(tl.out || '')) return;
+      var client = path.join(path.dirname(exe), 'Cloudflare WARP.exe');
+      if (!fs.existsSync(client)) return;
+      var child = cp.spawn(client, [], { detached: true, stdio: 'ignore', windowsHide: false });
+      if (child && typeof child.unref === 'function') child.unref();
+      for (var i = 0; i < 8; i++) {
+        await sleep(1000);
+        var s = await run(exe, ['settings'], { timeoutMs: 4000 });
+        if (s.ok && s.out) return;
+      }
+    } catch(e){}
+  }
   async function rotateWarp(prevIp, progress){
     var exe = await ensureWarp(progress);
     if (!exe) throw new Error('Cloudflare WARP is not installed and could not be installed with winget. Run "winget install --id Cloudflare.Warp -e" as administrator, then try again.');
+    await startWarpClient(exe);
     var settings = await run(exe, ['settings'], { timeoutMs: 8000 });
     var pm = /WarpProxy on port (\d+)/i.exec(settings.out || '');
     if (!pm) {
@@ -1615,7 +1632,7 @@ var __pcBp = (function(){
     try {
       var s = cfg();
       var mode = s.mode || 'AUTO';
-      var maxAttempts = (mode === 'PROXY') ? Math.max(1, (await savedProxies()).length) : ((mode === 'WARP' || mode === 'AUTO') ? 2 : 4);
+      var maxAttempts = (mode === 'PROXY') ? Math.max(1, (await savedProxies()).length) : ((mode === 'WARP' || mode === 'AUTO') ? 3 : 4);
       var verified = false;
       var lastRes = null;
 
@@ -1642,7 +1659,7 @@ var __pcBp = (function(){
       }
 
       if (!verified && (mode === 'AUTO' || mode === 'WARP')) {
-        for (var fb of ['TOR', 'PSIPHON', 'LANTERN']) {
+        for (var fb of ['TOR', 'TOR', 'PSIPHON', 'LANTERN']) {
           var av = modeAvailability(fb);
           if (!av || !av.ok) continue;
           try {

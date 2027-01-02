@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -13,10 +13,10 @@ const RELEASE = {
   version: '2.2.30',
   size: '270.3 MB',
   fileName: 'Prime-Code-Setup-2.2.30.exe',
-  bytes: 283425571,
-  sha256: 'AD7C48D9A584E2DCE973F01552B9DA190D5E4B9A2C03DD2FB7D7417824DE7096',
-  published: 'December 29, 2026',
-  publishedAt: '2026-12-29T12:00:00Z',
+  bytes: 283428347,
+  sha256: '8E52F5FCB3E312862D3B82B8CBB67607784A6BA5728CDCE9C3E83A6C10B0142E',
+  published: 'December 30, 2026',
+  publishedAt: '2026-12-30T08:00:00Z',
 };
 const PREVIOUS_RELEASE = {
   version: '2.2.29',
