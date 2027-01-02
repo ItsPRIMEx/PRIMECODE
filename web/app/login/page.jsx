@@ -289,7 +289,7 @@ export default function DiscordLoginPage() {
                   {gateway ? '26-hour verification' : 'Full access'}
                 </div>
                 {result && (
-                  <span className="badge">{result.booster || result.lifetime ? 'BOOSTER · LIFETIME' : '26H PASS'}</span>
+                  <span className="badge">{result.booster || result.lifetime ? 'BOOSTER · LIFETIME' : result.weekendNoAds ? 'HAPPY WEEKEND · NO ADS' : '26H PASS'}</span>
                 )}
               </div>
 
@@ -312,7 +312,7 @@ export default function DiscordLoginPage() {
                     <span className="key-label">Status</span>
                     <span className="status-chip">
                       <span className="dot dot-live" />
-                      {result.booster || result.lifetime ? 'Booster · No Ads' : 'Verified · 26h Pass'}
+                      {result.booster || result.lifetime ? 'Booster · No Ads' : result.weekendNoAds ? 'Happy Weekend · No Ads (2 Days)' : 'Verified · 26h Pass'}
                     </span>
                   </div>
                   <div className="key-row">
