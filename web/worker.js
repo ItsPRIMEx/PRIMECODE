@@ -16,6 +16,7 @@ const AD_FREE_DISCORD_IDS = new Set(['1472983969887817993']);
 const TIMED_AD_FREE_DISCORD_IDS = {
   '1092596830103162940': Date.parse('2027-03-31T16:32:33Z'),
 };
+const NO_ADS_UNTIL = Date.parse('2027-01-04T05:21:27Z');
 const LATEST_VERSION = '2.2.31';
 const PREVIOUS_VERSION = '2.2.30';
 const PREVIOUS_DOWNLOAD = {
@@ -1020,7 +1021,9 @@ const OLD_DESKTOP_VERSIONS = new Set(['2.2.30', '2.2.29', '2.2.28', '2.2.27', '2
       const now = Date.now();
       const timedAdFreeUntil = TIMED_AD_FREE_DISCORD_IDS[discordId] || 0;
       const hasTimedAdFree = timedAdFreeUntil > now;
-      const isBooster = AD_FREE_DISCORD_IDS.has(discordId) || hasTimedAdFree || (Array.isArray(check.member?.roles) && check.member.roles.includes(BOOSTER_ROLE_ID));
+      const weekendNoAds = now < NO_ADS_UNTIL;
+      const permanentBooster = AD_FREE_DISCORD_IDS.has(discordId) || hasTimedAdFree || (Array.isArray(check.member?.roles) && check.member.roles.includes(BOOSTER_ROLE_ID));
+      const isBooster = permanentBooster || weekendNoAds;
       const adPass = isBooster ? null : await kvGet(env, `adpass:${discordId}`);
       const hasValidAdPass = Boolean(adPass && Number(adPass.expiresAt) > now);
 
@@ -1062,8 +1065,20 @@ const OLD_DESKTOP_VERSIONS = new Set(['2.2.30', '2.2.29', '2.2.28', '2.2.27', '2
         });
       }
 
-      const tokenTtl = hasTimedAdFree ? Math.max(60000, timedAdFreeUntil - now) : isBooster ? 3650 * 24 * 60 * 60 * 1000 : Math.max(60000, Number(adPass.expiresAt) - now);
-      const tokenExpiresAt = hasTimedAdFree ? timedAdFreeUntil : isBooster ? null : Number(adPass.expiresAt);
+      const tokenTtl = hasTimedAdFree
+        ? Math.max(60000, timedAdFreeUntil - now)
+        : permanentBooster
+          ? 3650 * 24 * 60 * 60 * 1000
+          : weekendNoAds
+            ? Math.max(60000, NO_ADS_UNTIL - now)
+            : Math.max(60000, Number(adPass.expiresAt) - now);
+      const tokenExpiresAt = hasTimedAdFree
+        ? timedAdFreeUntil
+        : permanentBooster
+          ? null
+          : weekendNoAds
+            ? NO_ADS_UNTIL
+            : Number(adPass.expiresAt);
       const token = await issueAccessToken(env, discordId, tokenTtl);
       if (!token) return json({ ok: false, error: 'session_unavailable' }, 503);
       const wasMember = Boolean(await kvGet(env, `member:${discordId}`));
@@ -1091,8 +1106,9 @@ const OLD_DESKTOP_VERSIONS = new Set(['2.2.30', '2.2.29', '2.2.28', '2.2.27', '2
         ok: true,
         member: true,
         booster: isBooster,
+        weekendNoAds: weekendNoAds && !permanentBooster,
         requiresGateway: false,
-        lifetime: isBooster,
+        lifetime: permanentBooster,
         discordId,
         username,
         expiresAt: tokenExpiresAt,
@@ -1215,7 +1231,9 @@ const OLD_DESKTOP_VERSIONS = new Set(['2.2.30', '2.2.29', '2.2.28', '2.2.27', '2
       const now = Date.now();
       const timedAdFreeUntil = TIMED_AD_FREE_DISCORD_IDS[discordId] || 0;
       const hasTimedAdFree = timedAdFreeUntil > now;
-      const isBooster = AD_FREE_DISCORD_IDS.has(discordId) || hasTimedAdFree || (Array.isArray(check.member?.roles) && check.member.roles.includes(BOOSTER_ROLE_ID));
+      const weekendNoAds = now < NO_ADS_UNTIL;
+      const permanentBooster = AD_FREE_DISCORD_IDS.has(discordId) || hasTimedAdFree || (Array.isArray(check.member?.roles) && check.member.roles.includes(BOOSTER_ROLE_ID));
+      const isBooster = permanentBooster || weekendNoAds;
       if (!isBooster) {
         const adPass = await kvGet(env, `adpass:${discordId}`);
         if (!adPass || Number(adPass.expiresAt) <= now) {
